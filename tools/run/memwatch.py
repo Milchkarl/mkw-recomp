@@ -31,6 +31,10 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runner"))
+
+import logread  # noqa: E402  whole lines of the log past an offset
+
 GUEST_LIMIT = 1 << 39  # RT_ADDRESS_LIMIT: the game's address space ends here
 DRIVER_LIBS = re.compile(r"vulkan|LLVM|gallium|drm|amdgpu|radeon|nvidia|mesa|glapi|elf|zstd|expat")
 MAP_LINE = re.compile(r"^([0-9a-f]+)-([0-9a-f]+) \S+ \S+ \S+ \d+\s*(.*)$")
@@ -118,13 +122,10 @@ def phase_of(log: Path | None, state: dict) -> str:
     """The last "seq: enter NODE" of the run's log, read from where the previous call stopped."""
     if not log or not log.exists():
         return state.get("phase", "")
-    with log.open("rb") as f:
-        f.seek(state.get("pos", 0))
-        for raw in f:
-            m = re.search(rb"seq: enter (\S+)", raw)
-            if m:
-                state["phase"] = m[1].decode(errors="replace")
-        state["pos"] = f.tell()
+    for line, end in logread.tail(log, state.get("pos", 0)):
+        if m := re.search(r"seq: enter (\S+)", line):
+            state["phase"] = m[1]
+        state["pos"] = end
     return state.get("phase", "")
 
 

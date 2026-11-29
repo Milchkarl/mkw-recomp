@@ -36,3 +36,16 @@ uint32_t vk_default_tex_pool_blocks(int discrete, uint64_t vram_mib) {
     uint64_t blocks = (vram_mib + 511) / 512;   // half the VRAM, rounded up to a block
     return (uint32_t)(blocks > 8 ? 8 : blocks);
 }
+
+// The render target reserve (vk_tex_image.c, MKW_VK_RT_RESERVE), from the device-local heap the runtime may use (its
+// budget under MKW_GPU_MEM_LIMIT): a sixteenth, rounded up to the reserve's 32 MiB blocks, up to 512. The 660M's 2 730
+// MiB give 192, over the 166-168 MiB of GPU-pool targets its race holds in own memory (replay of build/cap/race at
+// MKW_GPU_MEM_LIMIT=2048 and 1536, 29/11/2026); a larger card renders larger targets at higher resolutions. No floor,
+// and none under 512 MiB: AMD APUs on Windows have a device-local heap of 145-209 MiB under the cap (#201, #786), of
+// which a floor of 128 took 61-88%; their render targets go to the shared heap, the same RAM. At 1536 on the 660M the
+// 128 MiB reserve pushed textures into heap0 and a staging buffer found no room (r1536, 29/11/2026).
+uint64_t vk_default_rt_reserve_mib(uint64_t heap_mib) {
+    if (heap_mib < 512) return 0;
+    uint64_t mib = (heap_mib / 16 + 31) / 32 * 32;
+    return mib > 512 ? 512 : mib;
+}

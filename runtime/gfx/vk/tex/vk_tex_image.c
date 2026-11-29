@@ -385,6 +385,7 @@ static int astc_alpha_one(const uint8_t *p, uint64_t size, int bw, int bh) {
 static VmaPool tex_pool;              // set once its blocks exist (tex_pool_main)
 static uint32_t tex_pool_type;
 static PlatThread *tex_pool_thread;
+static void rt_reserve_stop(void);   // below vma_image's reserve
 
 static void tex_pool_main(void *arg) {
     plat_thread_background();   // off the frame's fast cores (MKW_FAST_CORES)
@@ -441,18 +442,74 @@ void vk_tex_pool_start(void) {
 // All images are gone and the device is idle. A pool must be destroyed before VMA's allocator; its creator may
 // still be allocating the minimum blocks when a short probe shuts down, so join it before taking the pool away.
 void vk_tex_pool_stop(void) {
+    vk_tex_dup_log();   // MKW_TEX_DUP once more at the end: a replay presents too few frames for the vram line
     if (tex_pool_thread) {
         plat_thread_join(tex_pool_thread);
         tex_pool_thread = NULL;
     }
     VmaPool pool = __atomic_exchange_n(&tex_pool, NULL, __ATOMIC_ACQ_REL);
     if (pool) vmaDestroyPool(vk_ctx()->vma, pool);
+    rt_reserve_stop();
+}
+
+// Render targets of GPU-only pools that take their own memory (they cannot alias their pool's) go first to a reserve
+// of their own: a VMA pool per memory type with fixed blocks, its minimum never given back, so what one target frees is
+// there for the next and the textures can neither take it nor cut it up. mem7 (29/11/2026, Radeon 660M with
+// MKW_GPU_MEM_LIMIT=4096): at the 2nd race's load the device-local type held 10-170 MiB free in 426-913 ranges, none
+// over 5.7 MiB, and 9 targets of 0.9-3.5 MB found no room: the scene black under the HUD. The idea is a PS5 port's of
+// this code (discussion #944: large buffers from pieces of one reserved range). A target larger than a block, or with
+// the reserve full, takes the default path. MKW_VK_RT_RESERVE=<MiB> (0: off); the default is vk_default_rt_reserve_mib
+// of the heap's budget.
+#define RT_BLOCK (32ull << 20)
+static VmaPool rt_pools[VK_MAX_MEMORY_TYPES];
+static int rt_blocks = -1;                  // rt_lock
+static PlatMutex rt_lock = PLAT_MUTEX_INIT;
+static _Thread_local int tl_rt;             // create_tex_: the image being made is a GPU-only pool's render target
+
+static VmaPool rt_pool(VkCtx *c, uint32_t type) {
+    plat_mutex_lock(&rt_lock);
+    if (rt_blocks < 0) {
+        VmaBudget vb[VK_MAX_MEMORY_HEAPS];
+        vmaGetHeapBudgets(c->vma, vb);
+        uint64_t heap_mib = vb[c->mem_props.memoryTypes[type].heapIndex].budget >> 20;   // under MKW_GPU_MEM_LIMIT
+        const char *e = cfg_get("MKW_VK_RT_RESERVE");
+        uint64_t mib = e && *e ? strtoull(e, NULL, 10) : vk_default_rt_reserve_mib(heap_mib);
+        rt_blocks = (int)((mib + (RT_BLOCK >> 20) - 1) / (RT_BLOCK >> 20));
+        rt_log("vk: render target reserve: %d blocks of %llu MiB (heap budget %llu MiB; MKW_VK_RT_RESERVE)", rt_blocks,
+               (unsigned long long)(RT_BLOCK >> 20), (unsigned long long)heap_mib);
+    }
+    VmaPool p = rt_pools[type];
+    if (!p && rt_blocks > 0) {
+        VmaPoolCreateInfo pi = {.memoryTypeIndex = type, .blockSize = RT_BLOCK, .minBlockCount = (size_t)rt_blocks};
+        if (vmaCreatePool(c->vma, &pi, &p) != VK_SUCCESS) {
+            rt_log("vk: render target reserve: no pool in memory type %u", type);
+            p = NULL, rt_blocks = 0;
+        }
+        rt_pools[type] = p;
+    }
+    plat_mutex_unlock(&rt_lock);
+    return p;
+}
+
+// vk_tex_pool_stop: all images are gone.
+static void rt_reserve_stop(void) {
+    plat_mutex_lock(&rt_lock);
+    for (uint32_t i = 0; i < VK_MAX_MEMORY_TYPES; i++)
+        if (rt_pools[i]) vmaDestroyPool(vk_ctx()->vma, rt_pools[i]), rt_pools[i] = NULL;
+    rt_blocks = -1;
+    plat_mutex_unlock(&rt_lock);
 }
 
 VkResult vma_image(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCreateInfo *ai, VkImage *img,
                    VmaAllocation *alloc) {
     VmaPool pool = __atomic_load_n(&tex_pool, __ATOMIC_ACQUIRE);
     uint32_t type;
+    if (tl_rt && !ai->pool && vmaFindMemoryTypeIndexForImageInfo(c->vma, ci, ai, &type) == VK_SUCCESS) {
+        VmaPool rp = rt_pool(c, type);
+        VmaAllocationCreateInfo pa = *ai;
+        pa.pool = rp;
+        if (rp && vmaCreateImage(c->vma, ci, &pa, img, alloc, NULL) == VK_SUCCESS) return VK_SUCCESS;
+    }
     if (pool && !ai->pool && vmaFindMemoryTypeIndexForImageInfo(c->vma, ci, ai, &type) == VK_SUCCESS &&
         type == __atomic_load_n(&tex_pool_type, __ATOMIC_RELAXED)) {
         VmaAllocationCreateInfo pa = *ai;
@@ -489,8 +546,15 @@ Tex *create_tex(const tex_t *t, const TexKey *k, int defer_init) {
     return e;
 }
 
+static volatile int32_t n_failed, n_failed_rt;   // images not made: all, render targets of GPU-only pools
+
+void vk_tex_failed_counts(int64_t *all, int64_t *gpu_targets) {
+    *all = __atomic_load_n(&n_failed, __ATOMIC_RELAXED);
+    *gpu_targets = __atomic_load_n(&n_failed_rt, __ATOMIC_RELAXED);
+}
+
 static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
-    static volatile int32_t n_unmapped, n_unsupported, n_failed, n_unbound;
+    static volatile int32_t n_unmapped, n_unsupported, n_unbound;
     VkCtx *c = vk_ctx();
     const nvn_texdesc *d = &t->d;
     if (!c || d->target == NVN_TEXTURE_TARGET_BUFFER) return NULL;
@@ -663,6 +727,8 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
     }
     if (!img) {
         VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
+        tl_rt = nvn_gpu_only(k->addr) &&
+                (ci.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT));
         VkResult r = vma_image(c, &ci, &ai, &img, &e->alloc);
         // Out of memory: released entries kept for a re-use go first, oldest first, then the retry (run115: 1 230
         // released entries held 596 MiB while new textures failed). Their images go to the deferred list; what the
@@ -679,6 +745,7 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
             r = vma_image(c, &ci, &ai, &img, &e->alloc);
         }
         if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY && tex_pf_thread) {   // the replay thread makes it at its first use
+            tl_rt = 0;
             free(e);
             return NULL;
         }
@@ -702,11 +769,16 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
                        d->format, w, h, depth, d->target, levels, layers);
                 if (nseen <= 4) vram_log_now();
             }
+            tl_rt = 0;
             plat_inc32(&n_failed);
+            if (nvn_gpu_only(e->pub.addr) &&
+                (ci.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)))
+                plat_inc32(&n_failed_rt);
             free(e);
             return NULL;
         }
     }
+    tl_rt = 0;
     tt_end(TT_IMAGE, ti);
     if (e->alloc) {
         VmaAllocationInfo vi;

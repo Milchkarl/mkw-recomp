@@ -1253,6 +1253,8 @@ static void output_size(const RtGame *g) {
             // lines / 0.65 docked, #512) and the photo mode's 1.5 x Screen supersample (#515 #545 #687, 2880x1620 at
             // 1080) were clipped to the corner, a x1.5 zoom (p515a/p515b, 26/11/2026: the same photo with the output
             // at 3840x2160 came out right). So the textures hold 1/0.65 of the lines, 8K at most.
+            // (0.1.19's leak at this size, #961 #967 #467, was a recording copy never released, 57151073; capped to the
+            // game's 3840x2160 meanwhile, which brought the photo mode's crop back at 2160 lines)
             for (int k = 0; k < 2; k++) wh[k] = ((uint32_t)ceil(wh[k] / OUTPUT_SCENE_SCALE) + 1) & ~1u;
             if (wh[1] > 4320) wh[0] = wh[0] * 4320u / wh[1] & ~1u, wh[1] = 4320;
         }

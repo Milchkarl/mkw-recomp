@@ -34,6 +34,7 @@ MAIN = r"""
 #include <stdlib.h>
 #include "vk_defaults.h"
 int main(int argc, char **argv) {
+    if (argc == 2) return printf("%llu\n", (unsigned long long)vk_default_rt_reserve_mib(strtoull(argv[1], 0, 10))) < 0;
     printf("%llu %llu %u\n", (unsigned long long)vk_default_sparse_mib(atoi(argv[1]), strtoull(argv[2], 0, 10)),
            (unsigned long long)vk_default_mem_limit_mib(strtoull(argv[3], 0, 10), argc > 4 ? strtoull(argv[4], 0, 10) : 0),
            vk_default_tex_pool_blocks(atoi(argv[1]), strtoull(argv[2], 0, 10)));
@@ -95,6 +96,18 @@ def test_an_integrated_gpu_s_carveout_adds_to_its_cap(defaults: Path) -> None:
     _, limit, _ = caps(defaults, 0, 10923, 15800, 8192)
     assert limit == 6144 + 8192
     assert caps(defaults, 0, 5940, 13724, 2048)[1] == 5376 + 2048  # our 660M with its 2 GB carve-out
+
+
+def rt_reserve(exe: Path, heap: int) -> int:
+    return int(subprocess.run([str(exe), str(heap)], capture_output=True, text=True, check=True).stdout)
+
+
+def test_the_render_target_reserve_holds_the_660m_s_targets(defaults: Path) -> None:
+    # mem7 / replay at 2048: 166-168 MiB of GPU-pool targets in own memory; the 660M's heap is 2 730 MiB at 4096
+    assert rt_reserve(defaults, 2730) == 192
+    assert rt_reserve(defaults, 2048) == 128 and rt_reserve(defaults, 1000) == 64  # a sixteenth, no floor
+    assert rt_reserve(defaults, 145) == 0 and rt_reserve(defaults, 209) == 0  # AMD APUs on Windows (#201, #786)
+    assert rt_reserve(defaults, 7700) == 512 and rt_reserve(defaults, 22000) == 512  # 8 GB and up: the cap
 
 
 def test_a_16_gb_card_reserves_2_gib_not_half(defaults: Path) -> None:

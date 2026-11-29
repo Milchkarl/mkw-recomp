@@ -21,5 +21,6 @@ def fields_of(data):
     return out
 ROMFS = Path(os.environ.get("MKW_GAME", "game")) / "romfs"
 a = fields_of(romfs_read(ROMFS, archive(ROMFS)))
-b = fields_of((Path("build/romfs-res") / archive(ROMFS)).read_bytes())
+ov = Path("build/romfs-res") / archive(ROMFS)   # absent for another version (1.8.0): the original values alone
+b = fields_of(ov.read_bytes()) if ov.exists() else a
 for k in sorted(a): print(f"{k:60s} {a[k][0]:#x} {a[k][1]!s:>10} {'-> ' + str(b[k][1]) if b[k] != a[k] else ''}")

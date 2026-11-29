@@ -77,6 +77,9 @@ def main() -> None:
     seq_exit = float(os.environ.get("MKW_SEQ_EXIT") or 0)
     if os.environ.get("MKW_CTL"):
         threading.Thread(target=ctl_reader, args=(os.environ["MKW_CTL"],), daemon=True).start()
+    if os.environ.get("MKW_GPU_SIM"):   # vk_gpu_sim.c's line
+        log(f"vk: simulated GPU: {os.environ['MKW_GPU_SIM']} ms per 1000 draws, recorded command buffers are not "
+            "executed, the picture is not valid (MKW_GPU_SIM)")
     out = open(os.environ["MKW_FRAMES"], "w") if os.environ.get("MKW_FRAMES") else None
     if out:
         out.write("frame\tworld_ms\tab\tinterval_us\treplay_us\tpipe_us\ttex_us\tfence_us\tpace_us\n")

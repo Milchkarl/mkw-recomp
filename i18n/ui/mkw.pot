@@ -1048,6 +1048,318 @@ msgid ""
 "Bar)."
 msgstr ""
 
+msgctxt "UI_MENU_WHEEL"
+msgid "Racing wheel"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_DEVICE_DESC"
+msgid "The wheel playing for this player: how far it is turned, the steering the game gets, and each pedal's travel."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_LIVE"
+msgid "%.0f° (%+.0f %%)"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_PEDALS_LIVE"
+msgid "Accelerator %s, brake %s, clutch %s"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_NOT_SET"
+msgid "not calibrated"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_FFB_YES"
+msgid "force feedback on"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_FFB_NO"
+msgid "no force feedback"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_NO_FFB"
+msgid "No force feedback: the steering has no weight, resistance or road feel. Usually the wheel's PC driver is missing (a wheel named by numbers, such as 44F B696, is seen as a generic controller). Thrustmaster: install PC - DRIVERS FORCE FEEDBACK from support.thrustmaster.com. Logitech: G HUB. Fanatec, MOZA: their own driver. Then restart the game."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_ON"
+msgid "Steer with the wheel"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_ON_DESC"
+msgid "Reads the wheel's angle against the steering lock, with its pedals and paddles. Off: the wheel works as its controller mapping makes it, a stick and buttons."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_CALIBRATE"
+msgid "Calibrate pedals, paddles and buttons"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_CALIBRATE_DESC"
+msgid "Finds which axis each pedal is, how far it travels, and which button each paddle is. Until then the pedals do nothing, so a wrong guess can never hold the accelerator down."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_CAL_REST"
+msgid "Centre the wheel and take your feet off the pedals, then choose Next."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_CAL_THROTTLE"
+msgid "Press the accelerator all the way down and let it up again. The wheel's buttons do nothing in the menu until the calibration ends; Skip and Cancel take the mouse, the keyboard or the D-pad."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_CAL_BRAKE"
+msgid "Press the brake all the way down and let it up again."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_CAL_CLUTCH"
+msgid "Press the clutch all the way down and let it up again. No clutch: Skip."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_CAL_PADDLE_R"
+msgid "Pull the right paddle and let it go."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_CAL_PADDLE_L"
+msgid "Pull the left paddle and let it go."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_A"
+msgid "Press the wheel button you want for accept in menus (Cross on a PlayStation wheel, A on an Xbox one)."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_B"
+msgid "Press the button you want for back (Circle or B)."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_PLUS"
+msgid "Press the button you want for pause (Options or Menu)."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_BUTTONS_HELD"
+msgid "Buttons held"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_BUTTONS_HELD_DESC"
+msgid "The number of each wheel button you hold now. The calibration asks for the ones the game needs."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_AXES"
+msgid "Axes"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_AXES_DESC"
+msgid "Each axis of the wheel as it reads now, from -32768 to 32767. Press a pedal to see which axis it moves."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_USES"
+msgid "Accelerate and brake: the pedals. Drift: right paddle (button %s). Item: left paddle (button %s); hold the D-pad down to throw it back, up to throw it ahead. Accept: button %s. Back: button %s. Steering: the wheel; menus also take the D-pad."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_CAL_DONE"
+msgid "Calibrated: the pedals, paddles and buttons are saved."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_CAL_NONE"
+msgid "Nothing has moved far enough yet. Watch the Axes row while you press it; Skip leaves this pedal out."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_CAL_AXIS"
+msgid "axis %d, %.0f %% of its span"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_CAL_BUTTON"
+msgid "button %d"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_NEXT"
+msgid "Next"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_SKIP"
+msgid "Skip"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_CANCEL"
+msgid "Cancel"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_STEERING"
+msgid "Wheel steering"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_RANGE"
+msgid "Wheel rotation"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_RANGE_DESC"
+msgid "The rotation your wheel's driver is set to, lock to lock (Thrustmaster Control Panel, Logitech G HUB, Fanatec or MOZA software). Set the same here so the angle reads true."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_LOCK"
+msgid "Steering lock"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_LOCK_DESC"
+msgid "How far you turn the wheel for the game's full steering, lock to lock. Lower is quicker; past it the soft lock pushes back."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_DZ_IN"
+msgid "Steering dead zone inside"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_DZ_IN_DESC"
+msgid "Turn around the centre that does nothing, as a share of half the lock."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_LINEARITY"
+msgid "Steering linearity"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_LINEARITY_DESC"
+msgid "1 is straight. Higher is finer around the centre and quicker towards the lock; lower is the opposite."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_INVERT"
+msgid "Reverse steering"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_INVERT_DESC"
+msgid "For a wheel that reads left as right."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_PEDALS"
+msgid "Pedals and paddles"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_ON"
+msgid "Accelerator threshold"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_ON_DESC"
+msgid "How far the accelerator goes down before the kart accelerates. Mario Kart's accelerator is on or off."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_PULSE"
+msgid "Partial throttle"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_PULSE_DESC"
+msgid "Part throttle presses the accelerator for that share of the time, so half travel gives about half the acceleration. Off: on or off at the threshold."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_BRAKE_ON"
+msgid "Brake threshold"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_BRAKE_ON_DESC"
+msgid "How far the brake goes down before the kart brakes or reverses."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_CLUTCH"
+msgid "Clutch pedal"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_CLUTCH_DESC"
+msgid "What the clutch does in the game. Drift makes a clutch kick start a drift."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_PADDLE_RIGHT"
+msgid "Right paddle"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_PADDLE_LEFT"
+msgid "Left paddle"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_PADDLE_DESC"
+msgid "What the paddle does in the game. Calibrate first, so the game knows which button it is."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_ACT_NONE"
+msgid "Nothing"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_ACT_DRIFT"
+msgid "Drift / hop"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_ACT_ITEM"
+msgid "Item"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_ACT_BRAKE"
+msgid "Brake"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_ACT_ACCEL"
+msgid "Accelerate"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_FFB_GROUP"
+msgid "Wheel force feedback"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_FFB_ON"
+msgid "Force feedback"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_FFB_ON_DESC"
+msgid "The road, the soft lock and the game's own rumble through the wheel's motor."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_FFB"
+msgid "Overall strength"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_FFB_DESC"
+msgid "Scales every force. Lower it if the wheel clips (its strongest forces all feel the same)."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_FFB_SPRING"
+msgid "Centring"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_FFB_SPRING_DESC"
+msgid "The pull back to centre: light when slow, strong at speed, almost gone in the air."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_FFB_ROAD"
+msgid "Road feel"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_FFB_ROAD_DESC"
+msgid "The slide's pull through corners and drifts, from the kart's speed and turn, read from the game's camera."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_FFB_BUMPS"
+msgid "Bumps and hits"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_FFB_BUMPS_DESC"
+msgid "A thud for landings and for hitting a wall, a kart or an item."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_FFB_RUMBLE"
+msgid "Game rumble"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_FFB_RUMBLE_DESC"
+msgid "The game's own vibration (items, boosts, hits, rough ground) played on the wheel."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_FFB_SOFTLOCK"
+msgid "Soft lock"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_FFB_SOFTLOCK_DESC"
+msgid "A wall at the steering lock, so a wheel set to a wider rotation stops where the game's steering does."
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_FFB_INVERT"
+msgid "Reverse force"
+msgstr ""
+
+msgctxt "UI_MENU_WHEEL_FFB_INVERT_DESC"
+msgid "The game finds the way your wheel pushes by itself, with a short nudge in the menus after it connects. Turn this on only if the soft lock pushes past the lock instead of stopping it."
+msgstr ""
+
 msgctxt "UI_BINDS_HELP"
 msgid ""
 "Select a cell and press A or Enter, then the key, mouse button or controller button. Delete or X "
@@ -2054,6 +2366,26 @@ msgstr ""
 
 msgctxt "UI_MENU_OV_SCALE_BILINEAR"
 msgid "bilinear"
+msgstr ""
+
+msgctxt "UI_MENU_OV_UPSCALER"
+msgid "AI upscaling"
+msgstr ""
+
+msgctxt "UI_MENU_OV_FMT_UPSCALE"
+msgid "%s %ux%u -> %ux%u"
+msgstr ""
+
+msgctxt "UI_MENU_OV_FMT_3D_PCT"
+msgid "3D %.0f%%"
+msgstr ""
+
+msgctxt "UI_MENU_OV_DEFAULT"
+msgid "default"
+msgstr ""
+
+msgctxt "UI_MENU_OV_REQUESTED"
+msgid "requested"
 msgstr ""
 
 msgctxt "UI_LAUNCH_SUBTITLE"

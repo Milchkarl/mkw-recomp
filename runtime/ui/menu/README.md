@@ -13,4 +13,6 @@ The in-game menu (F1) and what it shares with the start screen: look, settings t
 | `ui_bidi.cpp`, `ui_bidi.h` | Right-to-left lines (the Arabic catalog) drawn in visual order: ImGui's text renderer calls it per wrapped line (`imgui_draw.cpp`, marked `mkw-recomp:`) |
 | `option_rows.cpp`, `option_rows.h` | Two-pane settings pages: rows of the `cfg.h` table on the left, description on the right (from SavageWindRecomp, MIT); their colours are the menu's unless a caller passes its own (`opt_look`) |
 | `binds_page.cpp`, `binds_page.h` | Remapping rows of the controls tab (`input_map.h`, `MKW_BIND_*` lines) |
+| `wheel_page.cpp`, `wheel_page.h` | Racing wheel rows of the controls tab, shown while a wheel is connected (`input/wheel.h`): what it reads now, the calibration of the pedals and paddles (each pedal's axis found as the one that moved furthest from rest, its full travel the furthest value), steering, pedal and force feedback settings (`MKW_WHEEL_*`) |
+| `perf_lows.c`, `perf_lows.h` | The 1 % and 0.1 % lows of the last 1000 game frames on the performance overlay's FPS line (idea from MKW-THWOMP, MIT) |
 | `id_check.cpp`, `id_check.h` | ImGui ID conflicts written to `mkw.log` (window and page) instead of ImGui's red popup, for the menu and the start screen |

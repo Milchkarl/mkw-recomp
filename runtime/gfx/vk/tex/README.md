@@ -12,6 +12,7 @@ sparse and precomputed BC7.
 | `vk_tex_evict.c` | Image destruction, freed entries (kept up to a cap; past it, those a later image was written over go: `MKW_TEX_OVERWRITTEN`), eviction under memory pressure and the list of textures the GPU wrote |
 | `vk_tex_upload.c` | Uploads with deswizzle and ASTC, and the check of whether the storage changed |
 | `vk_tex_prefetch.c` | Texture prefetch (`MKW_TEX_PREFETCH`, off unless set): a texture the game registers is made and uploaded on a thread of its own ahead of its first draw (300 ms after its registration, one upload batch of its work on the GPU at a time, while VRAM is under 80 % of its budget); its first use re-uploads it if the storage was written since. The course flyover's worst frame ~125 -> ~70 ms on an RX 6700 XT, for up to ~2.7 GB more VRAM |
+| `vk_tex_dup.c` | Census of textures uploaded with the same texels as an earlier one (`MKW_TEX_DUP`, diagnosis, off: it hashes each first upload's storage), printed with the `mem: vram` line: what sharing one image between them would save |
 | `vk_tex_alias.c` | Storage aliases (`MKW_TEX_ALIAS`) and GPU writes to mirrored textures |
 | `vk_tex_slots.c` | Texture and sampler descriptor slots, and the VkSamplers |
 | `vk_tex_twin.c` | Depth twins: a D32_SFLOAT copy of an R32_SFLOAT texture a shader samples with a depth compare (Vulkan compares only on depth formats), refreshed by each upload of its entry |

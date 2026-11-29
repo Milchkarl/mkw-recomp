@@ -288,6 +288,7 @@ void vk_mem_gpu_wrote(const VkMemSpan *sp, uint64_t size);
 // it records, ubo bindings take the copy (0: not copied, bind memory), GPU writes of the replay drop the copies they touch.
 void vk_usnap_take(const uint64_t *handles, int n);   // MKW_USNAP_AT_SUBMIT (vk_usnap_take.c), on the submitting thread
 void vk_usnap_begin(const uint64_t *handles, int n, uint64_t fence);
+void vk_usnap_join(void);   // MKW_USNAP_SPLIT: the whole snapshot of the submission in place (replay thread)
 void vk_usnap_end(uint64_t fence);
 int vk_usnap_find(uint64_t addr, uint64_t n, uint64_t align, VkDescriptorBufferInfo *out);
 void vk_usnap_drop(uint64_t addr, uint64_t n);   // the replay makes the GPU write [addr, addr+n) of guest memory
@@ -363,6 +364,9 @@ void vram_log_now(void);                                  // the "mem: vram" rep
 const VmaDeviceMemoryCallbacks *vk_headroom_callbacks(void);
 void vk_headroom_start(void);
 void vk_tex_pool_stats(uint64_t *block_bytes, uint64_t *alloc_bytes);   // the pool's blocks and allocations (vk_tex_image.c)
+// Images that could not be made, since start: all, and the render targets of GPU-only pools among them (vk_tex_image.c).
+void vk_tex_failed_counts(int64_t *all, int64_t *gpu_targets);
+void vk_tex_dup_log(void);   // vk_tex_dup.c (MKW_TEX_DUP): textures with the same texels as an earlier one
 void vk_tex_pool_start(void);   // MKW_VK_TEX_POOL_MIN: texture memory made at start (vk_tex_image.c)
 void vk_tex_pool_stop(void);    // after image destruction, before destroying the VMA allocator
 void vk_headroom_stop(void);   // before vmaDestroyAllocator
@@ -451,6 +455,7 @@ int vk_astc_record(VkCommandBuffer cb, VkBuffer src, VkDeviceSize src_size, cons
                    uint32_t bh, int srgb, VkImage img, VkImageAspectFlags aspect, int bc7, VkBuffer readback);   // bc7: img is BC7
 void vk_astc_bc_readback(VkBuffer buf);        // the next vk_astc_record also copies its BC blocks into buf (host-visible)
 VkDeviceSize vk_astc_bc_readback_take(void);   // the bytes it copied there; clears the request
+uint32_t vk_astc_encoder_id(void);             // the decoder's and encoders' programs and tables as one number (vk_texpre.c)
 // MKW_ASTC_TIME=1: GPU timestamps around each vk_astc_record's dispatches (logged per footprint and the largest one)
 void vk_astc_time_enable(int on);
 int vk_astc_time_get(uint32_t bw, uint32_t bh, uint64_t *texels, uint64_t *calls, double *us);   // totals so far
@@ -636,6 +641,9 @@ typedef struct {
     // Live and released entries whose memory is not device-local: VMA's AUTO_PREFER_DEVICE puts an image in the host
     // heap once the device-local one is at MKW_GPU_MEM_LIMIT's cap, where an allocation does not fail.
     uint64_t host_n, host_bytes;
+    // Render targets in a GPU-only pool (address in the GPU window) that could not alias its memory and took their own:
+    // they compete with the textures for the device-local heap (mem7, 29/11/2026: the scene black at the 2nd race).
+    uint64_t gpu_target_bytes, gpu_target_n;
     uint32_t epoch;
 } VkTexCensus;
 void vk_texture_census(VkTexCensus *s);

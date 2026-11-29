@@ -1194,6 +1194,399 @@ msgstr ""
 "Axustes avanzados).\n\nEn Windows, desactiva tamén 'Allow your controller to open Game Bar' "
 "(Axustes -> Xogos -> Game Bar)."
 
+msgctxt "UI_MENU_WHEEL"
+msgid "Racing wheel"
+msgstr "Volante de carreiras"
+
+msgctxt "UI_MENU_WHEEL_DEVICE_DESC"
+msgid ""
+"The wheel playing for this player: how far it is turned, the steering the game gets, and each "
+"pedal's travel."
+msgstr ""
+"O volante deste xogador: canto está xirado, a dirección que recibe o xogo e o percorrido de cada "
+"pedal."
+
+msgctxt "UI_MENU_WHEEL_LIVE"
+msgid "%.0f° (%+.0f %%)"
+msgstr "%.0f° (%+.0f %%)"
+
+msgctxt "UI_MENU_WHEEL_PEDALS_LIVE"
+msgid "Accelerator %s, brake %s, clutch %s"
+msgstr "Acelerador %s, freo %s, embrague %s"
+
+msgctxt "UI_MENU_WHEEL_NOT_SET"
+msgid "not calibrated"
+msgstr "sen calibrar"
+
+msgctxt "UI_MENU_WHEEL_FFB_YES"
+msgid "force feedback on"
+msgstr "force feedback activado"
+
+msgctxt "UI_MENU_WHEEL_FFB_NO"
+msgid "no force feedback"
+msgstr "sen force feedback"
+
+msgctxt "UI_MENU_WHEEL_NO_FFB"
+msgid ""
+"No force feedback: the steering has no weight, resistance or road feel. Usually the wheel's PC "
+"driver is missing (a wheel named by numbers, such as 44F B696, is seen as a generic controller). "
+"Thrustmaster: install PC - DRIVERS FORCE FEEDBACK from support.thrustmaster.com. Logitech: G HUB. "
+"Fanatec, MOZA: their own driver. Then restart the game."
+msgstr ""
+"Sen force feedback: a dirección non ten peso, resistencia nin tacto da estrada. Normalmente falta "
+"o controlador do volante no PC (un volante con nome de números, como 44F B696, vese como un mando "
+"xenérico). Thrustmaster: instala PC - DRIVERS FORCE FEEDBACK de support.thrustmaster.com. "
+"Logitech: G HUB. Fanatec, MOZA: o seu propio controlador. Despois reinicia o xogo."
+
+msgctxt "UI_MENU_WHEEL_ON"
+msgid "Steer with the wheel"
+msgstr "Conducir co volante"
+
+msgctxt "UI_MENU_WHEEL_ON_DESC"
+msgid ""
+"Reads the wheel's angle against the steering lock, with its pedals and paddles. Off: the wheel "
+"works as its controller mapping makes it, a stick and buttons."
+msgstr ""
+"Le o ángulo do volante respecto ao xiro máximo, cos seus pedais e levas. Desactivado: o volante "
+"funciona segundo a súa asignación de mando, un stick e botóns."
+
+msgctxt "UI_MENU_WHEEL_CALIBRATE"
+msgid "Calibrate pedals, paddles and buttons"
+msgstr "Calibrar pedais, levas e botóns"
+
+msgctxt "UI_MENU_WHEEL_CALIBRATE_DESC"
+msgid ""
+"Finds which axis each pedal is, how far it travels, and which button each paddle is. Until then "
+"the pedals do nothing, so a wrong guess can never hold the accelerator down."
+msgstr ""
+"Detecta que eixe é cada pedal, canto percorre e que botón é cada leva. Ata entón os pedais non "
+"fan nada, así que unha suposición errada nunca deixa o acelerador premido."
+
+msgctxt "UI_MENU_WHEEL_CAL_REST"
+msgid "Centre the wheel and take your feet off the pedals, then choose Next."
+msgstr "Centra o volante, quita os pés dos pedais e escolle Seguinte."
+
+msgctxt "UI_MENU_WHEEL_CAL_THROTTLE"
+msgid ""
+"Press the accelerator all the way down and let it up again. The wheel's buttons do nothing in the "
+"menu until the calibration ends; Skip and Cancel take the mouse, the keyboard or the D-pad."
+msgstr ""
+"Preme o acelerador a fondo e solta. Os botóns do volante non fan nada no menú ata que remate a "
+"calibración; Omitir e Cancelar xestiónanse co rato, o teclado ou a cruceta."
+
+msgctxt "UI_MENU_WHEEL_CAL_BRAKE"
+msgid "Press the brake all the way down and let it up again."
+msgstr "Preme o freo a fondo e solta."
+
+msgctxt "UI_MENU_WHEEL_CAL_CLUTCH"
+msgid "Press the clutch all the way down and let it up again. No clutch: Skip."
+msgstr "Preme o embrague a fondo e solta. Sen embrague: Omitir."
+
+msgctxt "UI_MENU_WHEEL_CAL_PADDLE_R"
+msgid "Pull the right paddle and let it go."
+msgstr "Tira da leva dereita e solta."
+
+msgctxt "UI_MENU_WHEEL_CAL_PADDLE_L"
+msgid "Pull the left paddle and let it go."
+msgstr "Tira da leva esquerda e solta."
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_A"
+msgid ""
+"Press the wheel button you want for accept in menus (Cross on a PlayStation wheel, A on an Xbox "
+"one)."
+msgstr ""
+"Preme o botón do volante que queiras para aceptar nos menús (Cruz nun volante PlayStation, A nun "
+"Xbox)."
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_B"
+msgid "Press the button you want for back (Circle or B)."
+msgstr "Preme o botón que queiras para volver atrás (Círculo ou B)."
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_PLUS"
+msgid "Press the button you want for pause (Options or Menu)."
+msgstr "Preme o botón que queiras para pausar (Options ou Menú)."
+
+msgctxt "UI_MENU_WHEEL_BUTTONS_HELD"
+msgid "Buttons held"
+msgstr "Botóns premidos"
+
+msgctxt "UI_MENU_WHEEL_BUTTONS_HELD_DESC"
+msgid ""
+"The number of each wheel button you hold now. The calibration asks for the ones the game needs."
+msgstr ""
+"O número de cada botón do volante que manteñas premido agora. A calibración pide os que precisa o "
+"xogo."
+
+msgctxt "UI_MENU_WHEEL_AXES"
+msgid "Axes"
+msgstr "Eixes"
+
+msgctxt "UI_MENU_WHEEL_AXES_DESC"
+msgid ""
+"Each axis of the wheel as it reads now, from -32768 to 32767. Press a pedal to see which axis it "
+"moves."
+msgstr ""
+"Cada eixe do volante tal como se le agora, de -32768 a 32767. Preme un pedal para ver que eixe "
+"move."
+
+msgctxt "UI_MENU_WHEEL_USES"
+msgid ""
+"Accelerate and brake: the pedals. Drift: right paddle (button %s). Item: left paddle (button %s); "
+"hold the D-pad down to throw it back, up to throw it ahead. Accept: button %s. Back: button %s. "
+"Steering: the wheel; menus also take the D-pad."
+msgstr ""
+"Acelerar e frear: os pedais. Derrapar: leva dereita (botón %s). Obxecto: leva esquerda (botón "
+"%s); mantén a cruceta abaixo para lanzalo cara atrás, arriba para lanzalo cara adiante. Aceptar: "
+"botón %s. Atrás: botón %s. Dirección: o volante; os menús tamén admiten a cruceta."
+
+msgctxt "UI_MENU_WHEEL_CAL_DONE"
+msgid "Calibrated: the pedals, paddles and buttons are saved."
+msgstr "Calibrado: os pedais, as levas e os botóns gardáronse."
+
+msgctxt "UI_MENU_WHEEL_CAL_NONE"
+msgid ""
+"Nothing has moved far enough yet. Watch the Axes row while you press it; Skip leaves this pedal "
+"out."
+msgstr ""
+"Aínda non se moveu nada o bastante. Mira a fila Eixes mentres o preme; Omitir deixa este pedal "
+"fóra."
+
+msgctxt "UI_MENU_WHEEL_CAL_AXIS"
+msgid "axis %d, %.0f %% of its span"
+msgstr "eixe %d, %.0f %% do seu percorrido"
+
+msgctxt "UI_MENU_WHEEL_CAL_BUTTON"
+msgid "button %d"
+msgstr "botón %d"
+
+msgctxt "UI_MENU_WHEEL_NEXT"
+msgid "Next"
+msgstr "Seguinte"
+
+msgctxt "UI_MENU_WHEEL_SKIP"
+msgid "Skip"
+msgstr "Omitir"
+
+msgctxt "UI_MENU_WHEEL_CANCEL"
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgctxt "UI_MENU_WHEEL_STEERING"
+msgid "Wheel steering"
+msgstr "Dirección do volante"
+
+msgctxt "UI_MENU_WHEEL_RANGE"
+msgid "Wheel rotation"
+msgstr "Xiro do volante"
+
+msgctxt "UI_MENU_WHEEL_RANGE_DESC"
+msgid ""
+"The rotation your wheel's driver is set to, lock to lock (Thrustmaster Control Panel, Logitech G "
+"HUB, Fanatec or MOZA software). Set the same here so the angle reads true."
+msgstr ""
+"O xiro co que está configurado o controlador do teu volante, de tope a tope (Thrustmaster Control "
+"Panel, Logitech G HUB, software de Fanatec ou MOZA). Pon aquí o mesmo para que o ángulo se lea "
+"ben."
+
+msgctxt "UI_MENU_WHEEL_LOCK"
+msgid "Steering lock"
+msgstr "Ángulo de xiro"
+
+msgctxt "UI_MENU_WHEEL_LOCK_DESC"
+msgid ""
+"How far you turn the wheel for the game's full steering, lock to lock. Lower is quicker; past it "
+"the soft lock pushes back."
+msgstr ""
+"Canto xiras o volante para dar toda a dirección do xogo, de tope a tope. Menos é máis rápido; "
+"pasado iso, o tope suave empurra cara atrás."
+
+msgctxt "UI_MENU_WHEEL_DZ_IN"
+msgid "Steering dead zone inside"
+msgstr "Zona morta interior da dirección"
+
+msgctxt "UI_MENU_WHEEL_DZ_IN_DESC"
+msgid "Turn around the centre that does nothing, as a share of half the lock."
+msgstr "O xiro arredor do centro que non fai nada, como proporción da metade do ángulo de xiro."
+
+msgctxt "UI_MENU_WHEEL_LINEARITY"
+msgid "Steering linearity"
+msgstr "Linealidade da dirección"
+
+msgctxt "UI_MENU_WHEEL_LINEARITY_DESC"
+msgid ""
+"1 is straight. Higher is finer around the centre and quicker towards the lock; lower is the "
+"opposite."
+msgstr ""
+"1 é lineal. Máis alto é máis fino arredor do centro e máis rápido cara ao tope; máis baixo é o "
+"contrario."
+
+msgctxt "UI_MENU_WHEEL_INVERT"
+msgid "Reverse steering"
+msgstr "Inverter dirección"
+
+msgctxt "UI_MENU_WHEEL_INVERT_DESC"
+msgid "For a wheel that reads left as right."
+msgstr "Para un volante que le a esquerda como dereita."
+
+msgctxt "UI_MENU_WHEEL_PEDALS"
+msgid "Pedals and paddles"
+msgstr "Pedais e levas"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_ON"
+msgid "Accelerator threshold"
+msgstr "Limiar do acelerador"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_ON_DESC"
+msgid ""
+"How far the accelerator goes down before the kart accelerates. Mario Kart's accelerator is on or "
+"off."
+msgstr ""
+"Canto baixa o acelerador antes de que o kart acelere. O acelerador de Mario Kart só está activado "
+"ou desactivado."
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_PULSE"
+msgid "Partial throttle"
+msgstr "Aceleración parcial"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_PULSE_DESC"
+msgid ""
+"Part throttle presses the accelerator for that share of the time, so half travel gives about half "
+"the acceleration. Off: on or off at the threshold."
+msgstr ""
+"O gas parcial preme o acelerador durante esa parte do tempo, así que medio percorrido dá "
+"aproximadamente a metade da aceleración. Desactivado: todo ou nada no limiar."
+
+msgctxt "UI_MENU_WHEEL_BRAKE_ON"
+msgid "Brake threshold"
+msgstr "Limiar do freo"
+
+msgctxt "UI_MENU_WHEEL_BRAKE_ON_DESC"
+msgid "How far the brake goes down before the kart brakes or reverses."
+msgstr "Canto baixa o freo antes de que o kart freie ou dea marcha atrás."
+
+msgctxt "UI_MENU_WHEEL_CLUTCH"
+msgid "Clutch pedal"
+msgstr "Pedal de embrague"
+
+msgctxt "UI_MENU_WHEEL_CLUTCH_DESC"
+msgid "What the clutch does in the game. Drift makes a clutch kick start a drift."
+msgstr "O que fai o embrague no xogo. Derrapar fai que un golpe de embrague inicie un derrapaxe."
+
+msgctxt "UI_MENU_WHEEL_PADDLE_RIGHT"
+msgid "Right paddle"
+msgstr "Leva dereita"
+
+msgctxt "UI_MENU_WHEEL_PADDLE_LEFT"
+msgid "Left paddle"
+msgstr "Leva esquerda"
+
+msgctxt "UI_MENU_WHEEL_PADDLE_DESC"
+msgid "What the paddle does in the game. Calibrate first, so the game knows which button it is."
+msgstr "O que fai a leva no xogo. Calibra primeiro, para que o xogo saiba que botón é."
+
+msgctxt "UI_MENU_WHEEL_ACT_NONE"
+msgid "Nothing"
+msgstr "Nada"
+
+msgctxt "UI_MENU_WHEEL_ACT_DRIFT"
+msgid "Drift / hop"
+msgstr "Derrapar / saltiño"
+
+msgctxt "UI_MENU_WHEEL_ACT_ITEM"
+msgid "Item"
+msgstr "Obxecto"
+
+msgctxt "UI_MENU_WHEEL_ACT_BRAKE"
+msgid "Brake"
+msgstr "Frear"
+
+msgctxt "UI_MENU_WHEEL_ACT_ACCEL"
+msgid "Accelerate"
+msgstr "Acelerar"
+
+msgctxt "UI_MENU_WHEEL_FFB_GROUP"
+msgid "Wheel force feedback"
+msgstr "Force feedback do volante"
+
+msgctxt "UI_MENU_WHEEL_FFB_ON"
+msgid "Force feedback"
+msgstr "Force feedback"
+
+msgctxt "UI_MENU_WHEEL_FFB_ON_DESC"
+msgid "The road, the soft lock and the game's own rumble through the wheel's motor."
+msgstr "A estrada, o tope suave e a vibración do propio xogo a través do motor do volante."
+
+msgctxt "UI_MENU_WHEEL_FFB"
+msgid "Overall strength"
+msgstr "Forza global"
+
+msgctxt "UI_MENU_WHEEL_FFB_DESC"
+msgid "Scales every force. Lower it if the wheel clips (its strongest forces all feel the same)."
+msgstr ""
+"Escala todas as forzas. Báixaa se o volante satura (as súas forzas máis fortes séntense iguais)."
+
+msgctxt "UI_MENU_WHEEL_FFB_SPRING"
+msgid "Centring"
+msgstr "Centrado"
+
+msgctxt "UI_MENU_WHEEL_FFB_SPRING_DESC"
+msgid "The pull back to centre: light when slow, strong at speed, almost gone in the air."
+msgstr ""
+"O tirón cara ao centro: suave a pouca velocidade, forte a gran velocidade, case nulo no aire."
+
+msgctxt "UI_MENU_WHEEL_FFB_ROAD"
+msgid "Road feel"
+msgstr "Sensación da estrada"
+
+msgctxt "UI_MENU_WHEEL_FFB_ROAD_DESC"
+msgid ""
+"The slide's pull through corners and drifts, from the kart's speed and turn, read from the game's "
+"camera."
+msgstr ""
+"O tirón do esvaramento en curvas e derrapaxes, segundo a velocidade e o xiro do kart, lido da "
+"cámara do xogo."
+
+msgctxt "UI_MENU_WHEEL_FFB_BUMPS"
+msgid "Bumps and hits"
+msgstr "Baches e golpes"
+
+msgctxt "UI_MENU_WHEEL_FFB_BUMPS_DESC"
+msgid "A thud for landings and for hitting a wall, a kart or an item."
+msgstr "Un golpe seco ao aterrar e ao chocar cunha parede, un kart ou un obxecto."
+
+msgctxt "UI_MENU_WHEEL_FFB_RUMBLE"
+msgid "Game rumble"
+msgstr "Vibración do xogo"
+
+msgctxt "UI_MENU_WHEEL_FFB_RUMBLE_DESC"
+msgid "The game's own vibration (items, boosts, hits, rough ground) played on the wheel."
+msgstr ""
+"A vibración do propio xogo (obxectos, turbos, golpes, terreo irregular) reproducida no volante."
+
+msgctxt "UI_MENU_WHEEL_FFB_SOFTLOCK"
+msgid "Soft lock"
+msgstr "Tope suave"
+
+msgctxt "UI_MENU_WHEEL_FFB_SOFTLOCK_DESC"
+msgid ""
+"A wall at the steering lock, so a wheel set to a wider rotation stops where the game's steering "
+"does."
+msgstr ""
+"Un muro no ángulo de xiro, para que un volante con máis rotación se deteña onde se detén a "
+"dirección do xogo."
+
+msgctxt "UI_MENU_WHEEL_FFB_INVERT"
+msgid "Reverse force"
+msgstr "Inverter forza"
+
+msgctxt "UI_MENU_WHEEL_FFB_INVERT_DESC"
+msgid ""
+"The game finds the way your wheel pushes by itself, with a short nudge in the menus after it "
+"connects. Turn this on only if the soft lock pushes past the lock instead of stopping it."
+msgstr ""
+"O xogo descobre por si mesmo cara a onde empurra o teu volante, cun breve toque nos menús tras "
+"conectalo. Activa isto só se o tope suave empurra máis aló do límite en lugar de paralo."
+
 msgctxt "UI_BINDS_HELP"
 msgid ""
 "Select a cell and press A or Enter, then the key, mouse button or controller button. Delete or X "
@@ -2231,6 +2624,26 @@ msgstr "ningún (1:1)"
 msgctxt "UI_MENU_OV_SCALE_BILINEAR"
 msgid "bilinear"
 msgstr "bilineal"
+
+msgctxt "UI_MENU_OV_UPSCALER"
+msgid "AI upscaling"
+msgstr "Escalado con IA"
+
+msgctxt "UI_MENU_OV_FMT_UPSCALE"
+msgid "%s %ux%u -> %ux%u"
+msgstr "%s %ux%u -> %ux%u"
+
+msgctxt "UI_MENU_OV_FMT_3D_PCT"
+msgid "3D %.0f%%"
+msgstr "3D %.0f%%"
+
+msgctxt "UI_MENU_OV_DEFAULT"
+msgid "default"
+msgstr "por defecto"
+
+msgctxt "UI_MENU_OV_REQUESTED"
+msgid "requested"
+msgstr "pedido"
 
 msgctxt "UI_LAUNCH_SUBTITLE"
 msgid "Static recompilation for PC"

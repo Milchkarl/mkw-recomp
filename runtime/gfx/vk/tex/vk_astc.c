@@ -401,6 +401,7 @@ static void mem_barrier(VkCommandBuffer cb, VkPipelineStageFlags2 src, VkAccessF
 // over the world map menu, run-bc7-0 to run-bc7-3: at least 16 textures each). Each is one chunk (CHUNK_OUT) and is
 // freed with its upload batch.
 static VmaAllocator svma_;
+static PlatOnce svma_once = PLAT_ONCE_INIT;   // reset by vk_astc_release (MKW-THWOMP c4abd89c, MIT)
 
 static void svma_init(void *arg) {
     (void)arg;
@@ -411,8 +412,7 @@ static void svma_init(void *arg) {
 }
 
 static VmaAllocator svma(void) {
-    static PlatOnce once = PLAT_ONCE_INIT;
-    plat_once(&once, svma_init, NULL);
+    plat_once(&svma_once, svma_init, NULL);
     return svma_ ? svma_ : vk_ctx()->vma;
 }
 
@@ -437,6 +437,18 @@ VkDeviceSize vk_astc_bc_readback_take(void) {
     VkDeviceSize n = bc_back_bytes;
     bc_back = VK_NULL_HANDLE, bc_back_bytes = 0;
     return n;
+}
+
+// What those blocks depend on besides the texture's own bytes, as one number: the decoder's and both encoders' programs
+// and the decoder's tables. The write-back puts it in its files' names, so a change of any of them leaves the files of
+// before unused. The SPIR-V is the committed one (runtime/gfx/vk/spv, tools/shaders/embed_spv.py): every build of one
+// commit gives the same number.
+uint32_t vk_astc_encoder_id(void) {
+    uint64_t h[] = {vk_texpre_hash(astc_decode_spv, sizeof astc_decode_spv), vk_texpre_hash(bc7_encode_spv, sizeof bc7_encode_spv),
+                    vk_texpre_hash(bc1_encode_spv, sizeof bc1_encode_spv), vk_texpre_hash(wunq_data, sizeof wunq_data),
+                    vk_texpre_hash(wunq_off, sizeof wunq_off),             vk_texpre_hash(cunq_data, sizeof cunq_data),
+                    vk_texpre_hash(cunq_off, sizeof cunq_off)};
+    return (uint32_t)vk_texpre_hash(h, sizeof h);
 }
 
 // Scratch per vk_astc_record: texels of at most this many bytes at a time (or one region, when larger), so a large
@@ -737,6 +749,8 @@ void vk_astc_release(void) {
         if (G.tab) vmaDestroyBuffer(c->vma, G.tab, G.tab_alloc);
         if (fx_buf) vmaDestroyBuffer(svma(), fx_buf, fx_alloc);
     }
+    // the scratch allocator outlived the device: a second device (probes, a restart) got the stale one
+    if (svma_) { vmaDestroyAllocator(svma_); svma_ = NULL; svma_once = (PlatOnce)PLAT_ONCE_INIT; }
     fx_buf = VK_NULL_HANDLE, fx_alloc = NULL, fx_tried = 0;
     memset(&G.dsl, 0, sizeof G - offsetof(__typeof__(G), dsl));
     G.dev = VK_NULL_HANDLE;

@@ -10,7 +10,10 @@ Model (runtime/core/diag/simtrace.c's events of one run with MKW_GPU_SIM):
                 keeps its measured length, a wait ends when what it waits for is done: kind 0 the GPU reaching a fence,
                 2 the replay issuing it, 3 the replay handling the previous present (the frame bound), 4 the replay
                 emptying its queue; a wait on a guest object ends when the wake that ended it comes (that wake is an
-                event of the waker's chain), one that timed out lasts as measured.
+                event of the waker's chain), unless the waker was polling (its own last wait timed out): then, like
+                one that timed out, it lasts as measured.
+Each variant prints both deltas: the mean is the frame rate; the median alone can move while one long frame takes
+it all back.
   replay        one thread taking submits and presents in queue order: each starts at max(queued, previous end) plus
                 its measured lag and lasts its measured time (a submit's scaled by --replay-scale, 0 past --free-over
                 draws).
@@ -24,7 +27,7 @@ Limits: waits for a virtual core and for host locks count as work; the CPU the r
 modelled (the replay took +4.9 ms with the game ahead, sim2-ahead35dry); a change that makes the game take another
 path (another wait, another submit) is not either: the chains are the measured ones.
 
-Usage: uv run tools/run/framesim.py TRACE [--batch FILE] [--replay-scale K] [--free-over N] [--gpu-ms MS] [--overlap]
+Usage: uv run tools/run/framesim.py TRACE [--batch FILE] [--replay-scale K] [--free-over N] [--gpu-ms MS] [--overlap] [--lag-cut MS]
                                          [--no-wait 0,2,3,4] [--skip N]
 """
 
@@ -98,6 +101,7 @@ class Opts:
     gpu_ms: float | None = None
     overlap: bool = False
     no_wait: frozenset[int] = frozenset()
+    lag_cut_ms: float = 0.0
 
 
 @dataclass
@@ -122,8 +126,8 @@ def replay_items(tr: Trace) -> list[Item]:
     return items
 
 
-def simulate(tr: Trace, o: Opts) -> dict[int, int]:
-    """Present times (frame -> ns) under o."""
+def simulate(tr: Trace, o: Opts, times: dict[tuple[int, int], int] | None = None) -> dict[int, int]:
+    """Present times (frame -> ns) under o; times, when given, gets each chain event's new time by (thread, index)."""
     items = replay_items(tr)
     ns_per_draw = (o.gpu_ms if o.gpu_ms is not None else tr.ms_per_k) * 1e3
     subs = tr.subs
@@ -149,7 +153,8 @@ def simulate(tr: Trace, o: Opts) -> dict[int, int]:
         g_prev = state.get("g_prev", 0)
         for f in sorted(gpu_pending):
             s = subs[f]
-            first = state["rb_" + str(f)] if o.overlap else min(state["rb_" + str(f)] + part.get(f, 0), issued_new[f])
+            p = max(0, part.get(f, 0) - int(o.lag_cut_ms * 1e6))
+            first = state["rb_" + str(f)] if o.overlap else min(state["rb_" + str(f)] + p, issued_new[f])
             gs = max(first, g_prev)
             g_prev = gpu_new[f] = int(max(gs + s.draws * ns_per_draw, issued_new[f]))
         gpu_pending.clear()
@@ -182,16 +187,24 @@ def simulate(tr: Trace, o: Opts) -> dict[int, int]:
     last_new: dict[int, int] = {}
     pres: dict[int, int] = {}
     wait_meas: dict[int, int] = {}
-    wakes: dict[int, list[tuple[int, int]]] = defaultdict(list)   # guest thread -> (measured, new) of its wakes
+    wakes: dict[int, list[tuple[int, int, bool]]] = defaultdict(list)   # guest thread -> (measured, new, polled)
+    # a thread whose last wait timed out is polling (a 5 ms timer loop in st3): what it wakes it found at its next
+    # tick, so its wake is no fixed point in time. Anchored there, the game 846 ms ahead under --lag-cut 1 stopped
+    # 837 ms in one frame and the mean never moved (st3, 28/11/2026)
+    timed_out: dict[int, bool] = {}
     for t, tid, i in events:
         _, ev, a, b = tr.chains[tid][i]
         if ev == "gwe":
+            timed_out[tid] = not b
             start_new = last_new[tid]
             w = wakes.get(a)
             if b and w:
                 k = bisect.bisect_right(w, (t, float("inf"))) - 1
-                # the wake latency as measured (the waker's signal to the waiter running again)
-                new = max(start_new, w[k][1] + max(0, t - w[k][0])) if k >= 0 else start_new + (t - wait_meas.get(tid, t))
+                if k >= 0 and not w[k][2]:
+                    # the wake latency as measured (the waker's signal to the waiter running again)
+                    new = max(start_new, w[k][1] + max(0, t - w[k][0]))
+                else:
+                    new = start_new + (t - wait_meas.get(tid, t))
             else:
                 new = start_new + (t - wait_meas.get(tid, t))
         elif ev == "we":
@@ -225,8 +238,10 @@ def simulate(tr: Trace, o: Opts) -> dict[int, int]:
             elif ev in ("wb", "gwb"):
                 wait_meas[tid] = t
             elif ev == "gwk":
-                wakes[a].append((t, new))
+                wakes[a].append((t, new, timed_out.get(tid, False)))
         last_meas[tid], last_new[tid] = t, new
+        if times is not None:
+            times[(tid, i)] = new
     return pres
 
 
@@ -251,11 +266,13 @@ def variant_args(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--gpu-ms", type=float, help="simulated GPU ms per 1000 draws (default: the run's)")
     ap.add_argument("--overlap", action="store_true", help="the GPU may start when the replay starts a submit")
     ap.add_argument("--no-wait", default="", help="wait kinds that no longer wait (0, 2, 3, 4)")
+    ap.add_argument("--lag-cut", type=float, default=0.0,
+                    help="ms less from a submit's replay start to its first part reaching the GPU (not below 0)")
 
 
 def opts(a: argparse.Namespace) -> Opts:
     nw = frozenset(int(x) for x in a.no_wait.split(",") if x)
-    return Opts(a.replay_scale, a.free_over, a.gpu_ms, a.overlap, nw)
+    return Opts(a.replay_scale, a.free_over, a.gpu_ms, a.overlap, nw, a.lag_cut)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -285,8 +302,11 @@ def main(argv: list[str] | None = None) -> int:
     for label, v in todo:
         var = intervals(simulate(tr, v), a.skip)
         if var:
-            print(f"variant   {summary(var)}  (variant - model {statistics.median(var) - statistics.median(base):+.2f} ms)"
-                  + (f"  [{label}]" if label else ""))
+            # the mean is the frame rate (frames in a row: last minus first over their count); the median alone moved
+            # by -0.91 ms with --lag-cut 1 on st3 while the mean stayed put, and a game A/B saw no change (usp-ab1b)
+            print(f"variant   {summary(var)}  (variant - model: median "
+                  f"{statistics.median(var) - statistics.median(base):+.2f}, mean "
+                  f"{statistics.fmean(var) - statistics.fmean(base):+.2f} ms)" + (f"  [{label}]" if label else ""))
     print(f"GPU {tr.ms_per_k:.2f} ms per 1000 draws in the run; {len(tr.subs)} submits, {len(tr.rp)} presents")
     return 0
 

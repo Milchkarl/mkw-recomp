@@ -1196,6 +1196,392 @@ msgstr ""
 "Controller -> Pengaturan Lanjutan).\n\nDi Windows, matikan juga 'Allow your controller to open "
 "Game Bar' (Pengaturan -> Gaming -> Game Bar)."
 
+msgctxt "UI_MENU_WHEEL"
+msgid "Racing wheel"
+msgstr "Setir balap"
+
+msgctxt "UI_MENU_WHEEL_DEVICE_DESC"
+msgid ""
+"The wheel playing for this player: how far it is turned, the steering the game gets, and each "
+"pedal's travel."
+msgstr ""
+"Setir untuk pemain ini: seberapa jauh diputar, kemudi yang diterima game, dan gerak tiap pedal."
+
+msgctxt "UI_MENU_WHEEL_LIVE"
+msgid "%.0f° (%+.0f %%)"
+msgstr "%.0f° (%+.0f %%)"
+
+msgctxt "UI_MENU_WHEEL_PEDALS_LIVE"
+msgid "Accelerator %s, brake %s, clutch %s"
+msgstr "Gas %s, rem %s, kopling %s"
+
+msgctxt "UI_MENU_WHEEL_NOT_SET"
+msgid "not calibrated"
+msgstr "belum dikalibrasi"
+
+msgctxt "UI_MENU_WHEEL_FFB_YES"
+msgid "force feedback on"
+msgstr "force feedback aktif"
+
+msgctxt "UI_MENU_WHEEL_FFB_NO"
+msgid "no force feedback"
+msgstr "tanpa force feedback"
+
+msgctxt "UI_MENU_WHEEL_NO_FFB"
+msgid ""
+"No force feedback: the steering has no weight, resistance or road feel. Usually the wheel's PC "
+"driver is missing (a wheel named by numbers, such as 44F B696, is seen as a generic controller). "
+"Thrustmaster: install PC - DRIVERS FORCE FEEDBACK from support.thrustmaster.com. Logitech: G HUB. "
+"Fanatec, MOZA: their own driver. Then restart the game."
+msgstr ""
+"Tanpa force feedback: kemudi tidak terasa berat, tanpa hambatan dan tanpa rasa jalan. Biasanya "
+"driver PC setir belum terpasang (setir bernama angka, seperti 44F B696, dikenali sebagai "
+"controller generik). Thrustmaster: pasang PC - DRIVERS FORCE FEEDBACK dari "
+"support.thrustmaster.com. Logitech: G HUB. Fanatec, MOZA: driver bawaannya. Lalu mulai ulang game."
+
+msgctxt "UI_MENU_WHEEL_ON"
+msgid "Steer with the wheel"
+msgstr "Kemudi dengan setir"
+
+msgctxt "UI_MENU_WHEEL_ON_DESC"
+msgid ""
+"Reads the wheel's angle against the steering lock, with its pedals and paddles. Off: the wheel "
+"works as its controller mapping makes it, a stick and buttons."
+msgstr ""
+"Membaca sudut setir terhadap batas putarannya, beserta pedal dan paddle-nya. Mati: setir bekerja "
+"sesuai pemetaan controller-nya, sebagai stik dan tombol."
+
+msgctxt "UI_MENU_WHEEL_CALIBRATE"
+msgid "Calibrate pedals, paddles and buttons"
+msgstr "Kalibrasi pedal, paddle, dan tombol"
+
+msgctxt "UI_MENU_WHEEL_CALIBRATE_DESC"
+msgid ""
+"Finds which axis each pedal is, how far it travels, and which button each paddle is. Until then "
+"the pedals do nothing, so a wrong guess can never hold the accelerator down."
+msgstr ""
+"Mencari sumbu mana tiap pedal, sejauh apa geraknya, dan tombol mana tiap paddle. Sampai itu "
+"selesai pedal tidak berfungsi, jadi tebakan salah tidak akan menahan gas tertekan."
+
+msgctxt "UI_MENU_WHEEL_CAL_REST"
+msgid "Centre the wheel and take your feet off the pedals, then choose Next."
+msgstr "Luruskan setir dan angkat kaki dari pedal, lalu pilih Lanjut."
+
+msgctxt "UI_MENU_WHEEL_CAL_THROTTLE"
+msgid ""
+"Press the accelerator all the way down and let it up again. The wheel's buttons do nothing in the "
+"menu until the calibration ends; Skip and Cancel take the mouse, the keyboard or the D-pad."
+msgstr ""
+"Tekan gas sampai mentok lalu lepas lagi. Tombol setir tidak berfungsi di menu sampai kalibrasi "
+"selesai; Lewati dan Batal bisa dengan mouse, keyboard, atau D-pad."
+
+msgctxt "UI_MENU_WHEEL_CAL_BRAKE"
+msgid "Press the brake all the way down and let it up again."
+msgstr "Tekan rem sampai mentok lalu lepas lagi."
+
+msgctxt "UI_MENU_WHEEL_CAL_CLUTCH"
+msgid "Press the clutch all the way down and let it up again. No clutch: Skip."
+msgstr "Tekan kopling sampai mentok lalu lepas lagi. Tanpa kopling: Lewati."
+
+msgctxt "UI_MENU_WHEEL_CAL_PADDLE_R"
+msgid "Pull the right paddle and let it go."
+msgstr "Tarik paddle kanan lalu lepas."
+
+msgctxt "UI_MENU_WHEEL_CAL_PADDLE_L"
+msgid "Pull the left paddle and let it go."
+msgstr "Tarik paddle kiri lalu lepas."
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_A"
+msgid ""
+"Press the wheel button you want for accept in menus (Cross on a PlayStation wheel, A on an Xbox "
+"one)."
+msgstr ""
+"Tekan tombol setir yang ingin dipakai untuk menerima di menu (Silang pada setir PlayStation, A "
+"pada Xbox)."
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_B"
+msgid "Press the button you want for back (Circle or B)."
+msgstr "Tekan tombol yang ingin dipakai untuk kembali (Lingkaran atau B)."
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_PLUS"
+msgid "Press the button you want for pause (Options or Menu)."
+msgstr "Tekan tombol yang ingin dipakai untuk jeda (Options atau Menu)."
+
+msgctxt "UI_MENU_WHEEL_BUTTONS_HELD"
+msgid "Buttons held"
+msgstr "Tombol ditekan"
+
+msgctxt "UI_MENU_WHEEL_BUTTONS_HELD_DESC"
+msgid ""
+"The number of each wheel button you hold now. The calibration asks for the ones the game needs."
+msgstr ""
+"Nomor tiap tombol setir yang sedang kamu tahan. Kalibrasi meminta tombol yang dibutuhkan game."
+
+msgctxt "UI_MENU_WHEEL_AXES"
+msgid "Axes"
+msgstr "Sumbu"
+
+msgctxt "UI_MENU_WHEEL_AXES_DESC"
+msgid ""
+"Each axis of the wheel as it reads now, from -32768 to 32767. Press a pedal to see which axis it "
+"moves."
+msgstr ""
+"Setiap sumbu setir seperti yang terbaca sekarang, dari -32768 sampai 32767. Tekan pedal untuk "
+"melihat sumbu mana yang bergerak."
+
+msgctxt "UI_MENU_WHEEL_USES"
+msgid ""
+"Accelerate and brake: the pedals. Drift: right paddle (button %s). Item: left paddle (button %s); "
+"hold the D-pad down to throw it back, up to throw it ahead. Accept: button %s. Back: button %s. "
+"Steering: the wheel; menus also take the D-pad."
+msgstr ""
+"Gas dan rem: pedal. Drift: paddle kanan (tombol %s). Item: paddle kiri (tombol %s); tahan D-pad "
+"ke bawah untuk melempar ke belakang, ke atas untuk melempar ke depan. Terima: tombol %s. Kembali: "
+"tombol %s. Kemudi: setir; menu juga menerima D-pad."
+
+msgctxt "UI_MENU_WHEEL_CAL_DONE"
+msgid "Calibrated: the pedals, paddles and buttons are saved."
+msgstr "Terkalibrasi: pedal, paddle, dan tombol sudah disimpan."
+
+msgctxt "UI_MENU_WHEEL_CAL_NONE"
+msgid ""
+"Nothing has moved far enough yet. Watch the Axes row while you press it; Skip leaves this pedal "
+"out."
+msgstr ""
+"Belum ada yang bergerak cukup jauh. Perhatikan baris Sumbu saat menekannya; Lewati mengabaikan "
+"pedal ini."
+
+msgctxt "UI_MENU_WHEEL_CAL_AXIS"
+msgid "axis %d, %.0f %% of its span"
+msgstr "sumbu %d, %.0f %% dari rentangnya"
+
+msgctxt "UI_MENU_WHEEL_CAL_BUTTON"
+msgid "button %d"
+msgstr "tombol %d"
+
+msgctxt "UI_MENU_WHEEL_NEXT"
+msgid "Next"
+msgstr "Lanjut"
+
+msgctxt "UI_MENU_WHEEL_SKIP"
+msgid "Skip"
+msgstr "Lewati"
+
+msgctxt "UI_MENU_WHEEL_CANCEL"
+msgid "Cancel"
+msgstr "Batal"
+
+msgctxt "UI_MENU_WHEEL_STEERING"
+msgid "Wheel steering"
+msgstr "Kemudi setir"
+
+msgctxt "UI_MENU_WHEEL_RANGE"
+msgid "Wheel rotation"
+msgstr "Rotasi setir"
+
+msgctxt "UI_MENU_WHEEL_RANGE_DESC"
+msgid ""
+"The rotation your wheel's driver is set to, lock to lock (Thrustmaster Control Panel, Logitech G "
+"HUB, Fanatec or MOZA software). Set the same here so the angle reads true."
+msgstr ""
+"Rotasi yang diatur di driver setir kamu, dari ujung ke ujung (Thrustmaster Control Panel, "
+"Logitech G HUB, software Fanatec atau MOZA). Atur sama di sini agar sudutnya terbaca benar."
+
+msgctxt "UI_MENU_WHEEL_LOCK"
+msgid "Steering lock"
+msgstr "Batas putar kemudi"
+
+msgctxt "UI_MENU_WHEEL_LOCK_DESC"
+msgid ""
+"How far you turn the wheel for the game's full steering, lock to lock. Lower is quicker; past it "
+"the soft lock pushes back."
+msgstr ""
+"Seberapa jauh setir diputar untuk kemudi penuh di game, dari ujung ke ujung. Lebih kecil lebih "
+"cepat; lewat itu, soft lock mendorong balik."
+
+msgctxt "UI_MENU_WHEEL_DZ_IN"
+msgid "Steering dead zone inside"
+msgstr "Zona mati kemudi bagian dalam"
+
+msgctxt "UI_MENU_WHEEL_DZ_IN_DESC"
+msgid "Turn around the centre that does nothing, as a share of half the lock."
+msgstr ""
+"Putaran di sekitar tengah yang tidak berpengaruh, sebagai persentase dari setengah batas putar."
+
+msgctxt "UI_MENU_WHEEL_LINEARITY"
+msgid "Steering linearity"
+msgstr "Linearitas kemudi"
+
+msgctxt "UI_MENU_WHEEL_LINEARITY_DESC"
+msgid ""
+"1 is straight. Higher is finer around the centre and quicker towards the lock; lower is the "
+"opposite."
+msgstr ""
+"1 berarti lurus. Lebih tinggi lebih halus di sekitar tengah dan lebih cepat ke arah batas; lebih "
+"rendah kebalikannya."
+
+msgctxt "UI_MENU_WHEEL_INVERT"
+msgid "Reverse steering"
+msgstr "Balik kemudi"
+
+msgctxt "UI_MENU_WHEEL_INVERT_DESC"
+msgid "For a wheel that reads left as right."
+msgstr "Untuk setir yang membaca kiri sebagai kanan."
+
+msgctxt "UI_MENU_WHEEL_PEDALS"
+msgid "Pedals and paddles"
+msgstr "Pedal dan paddle"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_ON"
+msgid "Accelerator threshold"
+msgstr "Ambang gas"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_ON_DESC"
+msgid ""
+"How far the accelerator goes down before the kart accelerates. Mario Kart's accelerator is on or "
+"off."
+msgstr ""
+"Seberapa dalam gas ditekan sebelum kart berakselerasi. Gas di Mario Kart hanya hidup atau mati."
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_PULSE"
+msgid "Partial throttle"
+msgstr "Gas parsial"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_PULSE_DESC"
+msgid ""
+"Part throttle presses the accelerator for that share of the time, so half travel gives about half "
+"the acceleration. Off: on or off at the threshold."
+msgstr ""
+"Gas parsial menekan gas selama porsi waktu itu, jadi setengah pedal memberi sekitar setengah "
+"akselerasi. Mati: hidup atau mati di ambang."
+
+msgctxt "UI_MENU_WHEEL_BRAKE_ON"
+msgid "Brake threshold"
+msgstr "Ambang rem"
+
+msgctxt "UI_MENU_WHEEL_BRAKE_ON_DESC"
+msgid "How far the brake goes down before the kart brakes or reverses."
+msgstr "Seberapa dalam rem ditekan sebelum kart mengerem atau mundur."
+
+msgctxt "UI_MENU_WHEEL_CLUTCH"
+msgid "Clutch pedal"
+msgstr "Pedal kopling"
+
+msgctxt "UI_MENU_WHEEL_CLUTCH_DESC"
+msgid "What the clutch does in the game. Drift makes a clutch kick start a drift."
+msgstr "Fungsi kopling di game. Drift membuat sentakan kopling memulai drift."
+
+msgctxt "UI_MENU_WHEEL_PADDLE_RIGHT"
+msgid "Right paddle"
+msgstr "Paddle kanan"
+
+msgctxt "UI_MENU_WHEEL_PADDLE_LEFT"
+msgid "Left paddle"
+msgstr "Paddle kiri"
+
+msgctxt "UI_MENU_WHEEL_PADDLE_DESC"
+msgid "What the paddle does in the game. Calibrate first, so the game knows which button it is."
+msgstr "Fungsi paddle di game. Kalibrasi dulu agar game tahu itu tombol yang mana."
+
+msgctxt "UI_MENU_WHEEL_ACT_NONE"
+msgid "Nothing"
+msgstr "Tidak ada"
+
+msgctxt "UI_MENU_WHEEL_ACT_DRIFT"
+msgid "Drift / hop"
+msgstr "Drift / lompat"
+
+msgctxt "UI_MENU_WHEEL_ACT_ITEM"
+msgid "Item"
+msgstr "Item"
+
+msgctxt "UI_MENU_WHEEL_ACT_BRAKE"
+msgid "Brake"
+msgstr "Rem"
+
+msgctxt "UI_MENU_WHEEL_ACT_ACCEL"
+msgid "Accelerate"
+msgstr "Gas"
+
+msgctxt "UI_MENU_WHEEL_FFB_GROUP"
+msgid "Wheel force feedback"
+msgstr "Force feedback setir"
+
+msgctxt "UI_MENU_WHEEL_FFB_ON"
+msgid "Force feedback"
+msgstr "Force feedback"
+
+msgctxt "UI_MENU_WHEEL_FFB_ON_DESC"
+msgid "The road, the soft lock and the game's own rumble through the wheel's motor."
+msgstr "Jalan, soft lock, dan getaran game sendiri lewat motor setir."
+
+msgctxt "UI_MENU_WHEEL_FFB"
+msgid "Overall strength"
+msgstr "Kekuatan keseluruhan"
+
+msgctxt "UI_MENU_WHEEL_FFB_DESC"
+msgid "Scales every force. Lower it if the wheel clips (its strongest forces all feel the same)."
+msgstr "Menskalakan semua gaya. Turunkan jika setir clipping (gaya terkuatnya terasa sama)."
+
+msgctxt "UI_MENU_WHEEL_FFB_SPRING"
+msgid "Centring"
+msgstr "Pemusatan"
+
+msgctxt "UI_MENU_WHEEL_FFB_SPRING_DESC"
+msgid "The pull back to centre: light when slow, strong at speed, almost gone in the air."
+msgstr "Tarikan kembali ke tengah: ringan saat pelan, kuat saat cepat, hampir hilang di udara."
+
+msgctxt "UI_MENU_WHEEL_FFB_ROAD"
+msgid "Road feel"
+msgstr "Rasa jalan"
+
+msgctxt "UI_MENU_WHEEL_FFB_ROAD_DESC"
+msgid ""
+"The slide's pull through corners and drifts, from the kart's speed and turn, read from the game's "
+"camera."
+msgstr ""
+"Tarikan gelincir di tikungan dan drift, dari kecepatan dan belokan kart, dibaca dari kamera game."
+
+msgctxt "UI_MENU_WHEEL_FFB_BUMPS"
+msgid "Bumps and hits"
+msgstr "Benturan dan tumbukan"
+
+msgctxt "UI_MENU_WHEEL_FFB_BUMPS_DESC"
+msgid "A thud for landings and for hitting a wall, a kart or an item."
+msgstr "Hentakan saat mendarat dan saat menabrak dinding, kart, atau item."
+
+msgctxt "UI_MENU_WHEEL_FFB_RUMBLE"
+msgid "Game rumble"
+msgstr "Getaran game"
+
+msgctxt "UI_MENU_WHEEL_FFB_RUMBLE_DESC"
+msgid "The game's own vibration (items, boosts, hits, rough ground) played on the wheel."
+msgstr "Getaran game sendiri (item, boost, tabrakan, tanah kasar) diputar di setir."
+
+msgctxt "UI_MENU_WHEEL_FFB_SOFTLOCK"
+msgid "Soft lock"
+msgstr "Soft lock"
+
+msgctxt "UI_MENU_WHEEL_FFB_SOFTLOCK_DESC"
+msgid ""
+"A wall at the steering lock, so a wheel set to a wider rotation stops where the game's steering "
+"does."
+msgstr ""
+"Dinding di batas putar kemudi, agar setir dengan rotasi lebih lebar berhenti di titik yang sama "
+"dengan kemudi game."
+
+msgctxt "UI_MENU_WHEEL_FFB_INVERT"
+msgid "Reverse force"
+msgstr "Balik gaya"
+
+msgctxt "UI_MENU_WHEEL_FFB_INVERT_DESC"
+msgid ""
+"The game finds the way your wheel pushes by itself, with a short nudge in the menus after it "
+"connects. Turn this on only if the soft lock pushes past the lock instead of stopping it."
+msgstr ""
+"Game menemukan sendiri arah dorongan setir kamu, dengan sentakan singkat di menu setelah "
+"terhubung. Aktifkan hanya jika soft lock mendorong melewati batas alih-alih menghentikannya."
+
 msgctxt "UI_BINDS_HELP"
 msgid ""
 "Select a cell and press A or Enter, then the key, mouse button or controller button. Delete or X "
@@ -2235,6 +2621,26 @@ msgstr "tidak ada (1:1)"
 msgctxt "UI_MENU_OV_SCALE_BILINEAR"
 msgid "bilinear"
 msgstr "bilinear"
+
+msgctxt "UI_MENU_OV_UPSCALER"
+msgid "AI upscaling"
+msgstr "Upscaling AI"
+
+msgctxt "UI_MENU_OV_FMT_UPSCALE"
+msgid "%s %ux%u -> %ux%u"
+msgstr "%s %ux%u -> %ux%u"
+
+msgctxt "UI_MENU_OV_FMT_3D_PCT"
+msgid "3D %.0f%%"
+msgstr "3D %.0f%%"
+
+msgctxt "UI_MENU_OV_DEFAULT"
+msgid "default"
+msgstr "bawaan"
+
+msgctxt "UI_MENU_OV_REQUESTED"
+msgid "requested"
+msgstr "diminta"
 
 msgctxt "UI_LAUNCH_SUBTITLE"
 msgid "Static recompilation for PC"

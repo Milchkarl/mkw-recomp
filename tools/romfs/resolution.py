@@ -94,8 +94,12 @@ def main() -> None:
     ap.add_argument("--upscale", type=int, choices=(0, 1), help="PostProcess.IsEnableUpscale")
     ap.add_argument("--out", type=Path, default=ROOT / "build/romfs-res")
     args = ap.parse_args()
+    # 2 players (For3DForDiv, not ForDiv4) render each half at all of its lines, not 65 % (build/cap/race2pl at 720:
+    # 984x1108 per half with 1108; 28/11/2026, runtime/sdk/fs/romfs_res.c): with --3d-internal it gets those lines
+    r3d_div = None
     if args.r3d_internal:
         args.r3d = math.ceil(args.r3d_internal / SCENE_SCALE[args.mode])
+        r3d_div = args.r3d_internal
     arc = archive(args.romfs)
     orig = romfs_read(args.romfs, arc)
     sarc = bytearray(zstd.decompress(orig))
@@ -103,7 +107,9 @@ def main() -> None:
     at = bytes(sarc).index(member)
     for name, (off, t) in sorted(byml_root_fields(bytes(sarc), at).items()):
         new = None
-        if args.r3d and "For3D" in name and t in (0xD1, 0xD3):
+        if r3d_div and "For3DForDiv" in name and "For3DForDiv4" not in name and t in (0xD1, 0xD3):
+            new = r3d_div
+        elif args.r3d and "For3D" in name and t in (0xD1, 0xD3):
             new = args.r3d
         elif args.screen and "Screen" in name and t in (0xD1, 0xD3):
             new = args.screen

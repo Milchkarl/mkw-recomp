@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # ///
 """Moderates the GitHub Discussions: a bug report is sent to the issue forms (or to the issue of its known error) and a
-question the FAQ answers gets its answer; both are closed, and their author's reply reopens them.
+question the FAQ answers gets its answer and is closed (its author's reply reopens it); a bug report stays open.
 
 Why: of the first 59 discussions (17/11/2026), 13 were bug reports without their log and 20 repeated an answered
 question; "open an issue with logs/mkw.log" was written by hand 11 times. It runs from .github/workflows/discussions.yml
@@ -12,19 +12,21 @@ Rules (never on maintainers' posts, nor where a maintainer or the bot already re
 - asks for the game or its keys: answered and closed
 - a known error (signatures.toml) in its text or attached logs: "looks like #N", closed as a duplicate
 - a question in topics.toml (by its title): the answer and its FAQ section, closed as a duplicate
-- a failure or slowdown described: sent to the bug or performance form, closed
+- a failure or slowdown described: sent to the bug or performance form, left open for a person (28/11/2026: the
+  words of a failure also fill posts that share ideas or ask for features, #944 measurements of a PS5 port and #563 a
+  feature request were closed as bugs; Adrià: «evita que se cierren en un futuro»)
 - its author replying after the bot closed it: reopened
 
 Usage: uv run tools/github/moderate_discussions.py discussion N | comment N | backlog [--apply]
 """
 
 import argparse
-import json
 import os
 import subprocess
 
 import classify
 import discuss
+import ghapi
 from moderate import MAINTAINERS, MARK, attached_logs
 
 FIELDS = """
@@ -51,7 +53,7 @@ TEXT = {
     "[performance form]({repo_url}/issues/new?template=performance.yml) for frame rate and slowdowns) and attach "
     "`logs/mkw.log` from the game folder ([where it is]({repo_url}/wiki/Installation#where-things-live)). Known "
     "problems and what to do about them are in [Troubleshooting]({repo_url}/wiki/Troubleshooting). Discussions are for "
-    "questions and ideas, so this one is closed.",
+    "questions and ideas: if this is one of those, a maintainer will answer it here.",
     "dup": "Thanks for the report. This looks like #{issue}: {what}{fixed}. Please follow that issue, and add your "
     "`logs/mkw.log` there if it still happens on the [latest release]({repo_url}/releases/latest). This discussion "
     "is closed.",
@@ -70,13 +72,7 @@ class GitHub:
         self.apply = apply
 
     def query(self, q: str, **v: str | int) -> dict:
-        args = ["gh", "api", "graphql", "-f", f"query={q}"]
-        for k, val in v.items():
-            args += ["-F" if isinstance(val, int) else "-f", f"{k}={val}"]
-        r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8")  # as moderate.py: gh writes UTF-8
-        if r.returncode:
-            raise SystemExit(f"gh api graphql: {r.stderr.strip() or r.stdout.strip()}")
-        return json.loads(r.stdout)["data"]
+        return ghapi.graphql(q, **v)
 
     def discussion(self, n: int) -> dict:
         return self.query(ONE % FIELDS, o=self.owner, r=self.name, n=n)["repository"]["discussion"]
@@ -108,6 +104,10 @@ class GitHub:
         body = f"{text}{TEXT['reopen']}\n\n{MARK.format(kind)}"
         self.write(f"comment {kind}: {text[:90]}...", COMMENT, id=d["id"], body=body)
         self.write(f"close {reason}", CLOSE, id=d["id"], why=reason)
+
+    def reply_open(self, d: dict, kind: str, text: str) -> None:
+        """A reply that leaves the discussion open: a person decides whether it is a bug report."""
+        self.write(f"comment {kind}: {text[:90]}...", COMMENT, id=d["id"], body=f"{text}\n\n{MARK.format(kind)}")
 
 
 def login(node: dict) -> str:
@@ -151,7 +151,7 @@ def on_discussion(gh: GitHub, d: dict, releases: set[str], topics: list, sigs: l
         gh.reply_and_close(d, f"topic-{t.id}", text, "DUPLICATE")
         return
     if discuss.bug_report(title, body):
-        gh.reply_and_close(d, "bug", TEXT["bug"].format(repo_url=url), "RESOLVED")
+        gh.reply_open(d, "bug", TEXT["bug"].format(repo_url=url))
         return
     print("  left to a person")
 

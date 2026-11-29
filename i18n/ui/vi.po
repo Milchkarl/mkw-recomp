@@ -1193,6 +1193,389 @@ msgstr ""
 "Controller -> Advanced Settings).\n\nTrên Windows, cũng tắt 'Allow your controller to open Game "
 "Bar' (Cài đặt -> Gaming -> Game Bar)."
 
+msgctxt "UI_MENU_WHEEL"
+msgid "Racing wheel"
+msgstr "Vô lăng đua"
+
+msgctxt "UI_MENU_WHEEL_DEVICE_DESC"
+msgid ""
+"The wheel playing for this player: how far it is turned, the steering the game gets, and each "
+"pedal's travel."
+msgstr ""
+"Vô lăng của người chơi này: góc xoay hiện tại, lái mà game nhận được và hành trình mỗi bàn đạp."
+
+msgctxt "UI_MENU_WHEEL_LIVE"
+msgid "%.0f° (%+.0f %%)"
+msgstr "%.0f° (%+.0f %%)"
+
+msgctxt "UI_MENU_WHEEL_PEDALS_LIVE"
+msgid "Accelerator %s, brake %s, clutch %s"
+msgstr "Ga %s, phanh %s, côn %s"
+
+msgctxt "UI_MENU_WHEEL_NOT_SET"
+msgid "not calibrated"
+msgstr "chưa hiệu chỉnh"
+
+msgctxt "UI_MENU_WHEEL_FFB_YES"
+msgid "force feedback on"
+msgstr "phản hồi lực bật"
+
+msgctxt "UI_MENU_WHEEL_FFB_NO"
+msgid "no force feedback"
+msgstr "không có phản hồi lực"
+
+msgctxt "UI_MENU_WHEEL_NO_FFB"
+msgid ""
+"No force feedback: the steering has no weight, resistance or road feel. Usually the wheel's PC "
+"driver is missing (a wheel named by numbers, such as 44F B696, is seen as a generic controller). "
+"Thrustmaster: install PC - DRIVERS FORCE FEEDBACK from support.thrustmaster.com. Logitech: G HUB. "
+"Fanatec, MOZA: their own driver. Then restart the game."
+msgstr ""
+"Không có phản hồi lực: vô lăng không có độ nặng, lực cản hay cảm giác mặt đường. Thường là do "
+"thiếu driver PC của vô lăng (vô lăng có tên là dãy số, như 44F B696, bị nhận là tay cầm thông "
+"thường). Thrustmaster: cài PC - DRIVERS FORCE FEEDBACK từ support.thrustmaster.com. Logitech: G "
+"HUB. Fanatec, MOZA: driver riêng. Sau đó khởi động lại game."
+
+msgctxt "UI_MENU_WHEEL_ON"
+msgid "Steer with the wheel"
+msgstr "Lái bằng vô lăng"
+
+msgctxt "UI_MENU_WHEEL_ON_DESC"
+msgid ""
+"Reads the wheel's angle against the steering lock, with its pedals and paddles. Off: the wheel "
+"works as its controller mapping makes it, a stick and buttons."
+msgstr ""
+"Đọc góc vô lăng so với góc xoay tối đa, cùng bàn đạp và lẫy chuyển số. Tắt: vô lăng hoạt động "
+"theo ánh xạ tay cầm, như một cần analog và các nút."
+
+msgctxt "UI_MENU_WHEEL_CALIBRATE"
+msgid "Calibrate pedals, paddles and buttons"
+msgstr "Hiệu chỉnh bàn đạp, lẫy và nút"
+
+msgctxt "UI_MENU_WHEEL_CALIBRATE_DESC"
+msgid ""
+"Finds which axis each pedal is, how far it travels, and which button each paddle is. Until then "
+"the pedals do nothing, so a wrong guess can never hold the accelerator down."
+msgstr ""
+"Tìm xem mỗi bàn đạp là trục nào, hành trình bao xa và mỗi lẫy là nút nào. Trước đó bàn đạp không "
+"có tác dụng, nên đoán sai cũng không bao giờ làm ga bị giữ."
+
+msgctxt "UI_MENU_WHEEL_CAL_REST"
+msgid "Centre the wheel and take your feet off the pedals, then choose Next."
+msgstr "Đặt vô lăng ở giữa, nhấc chân khỏi bàn đạp rồi chọn Tiếp."
+
+msgctxt "UI_MENU_WHEEL_CAL_THROTTLE"
+msgid ""
+"Press the accelerator all the way down and let it up again. The wheel's buttons do nothing in the "
+"menu until the calibration ends; Skip and Cancel take the mouse, the keyboard or the D-pad."
+msgstr ""
+"Nhấn hết ga rồi nhả ra. Các nút trên vô lăng không dùng được trong menu cho đến khi hiệu chỉnh "
+"xong; Bỏ qua và Hủy dùng chuột, bàn phím hoặc D-pad."
+
+msgctxt "UI_MENU_WHEEL_CAL_BRAKE"
+msgid "Press the brake all the way down and let it up again."
+msgstr "Nhấn hết phanh rồi nhả ra."
+
+msgctxt "UI_MENU_WHEEL_CAL_CLUTCH"
+msgid "Press the clutch all the way down and let it up again. No clutch: Skip."
+msgstr "Nhấn hết côn rồi nhả ra. Không có côn: Bỏ qua."
+
+msgctxt "UI_MENU_WHEEL_CAL_PADDLE_R"
+msgid "Pull the right paddle and let it go."
+msgstr "Gạt lẫy phải rồi nhả ra."
+
+msgctxt "UI_MENU_WHEEL_CAL_PADDLE_L"
+msgid "Pull the left paddle and let it go."
+msgstr "Gạt lẫy trái rồi nhả ra."
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_A"
+msgid ""
+"Press the wheel button you want for accept in menus (Cross on a PlayStation wheel, A on an Xbox "
+"one)."
+msgstr ""
+"Nhấn nút trên vô lăng bạn muốn dùng để xác nhận trong menu (Dấu X trên vô lăng PlayStation, A "
+"trên Xbox)."
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_B"
+msgid "Press the button you want for back (Circle or B)."
+msgstr "Nhấn nút bạn muốn dùng để quay lại (Hình tròn hoặc B)."
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_PLUS"
+msgid "Press the button you want for pause (Options or Menu)."
+msgstr "Nhấn nút bạn muốn dùng để tạm dừng (Options hoặc Menu)."
+
+msgctxt "UI_MENU_WHEEL_BUTTONS_HELD"
+msgid "Buttons held"
+msgstr "Nút đang giữ"
+
+msgctxt "UI_MENU_WHEEL_BUTTONS_HELD_DESC"
+msgid ""
+"The number of each wheel button you hold now. The calibration asks for the ones the game needs."
+msgstr "Số của từng nút vô lăng bạn đang giữ. Hiệu chỉnh sẽ hỏi những nút mà game cần."
+
+msgctxt "UI_MENU_WHEEL_AXES"
+msgid "Axes"
+msgstr "Trục"
+
+msgctxt "UI_MENU_WHEEL_AXES_DESC"
+msgid ""
+"Each axis of the wheel as it reads now, from -32768 to 32767. Press a pedal to see which axis it "
+"moves."
+msgstr ""
+"Từng trục của vô lăng theo giá trị đang đọc, từ -32768 đến 32767. Nhấn một bàn đạp để xem nó làm "
+"trục nào dịch chuyển."
+
+msgctxt "UI_MENU_WHEEL_USES"
+msgid ""
+"Accelerate and brake: the pedals. Drift: right paddle (button %s). Item: left paddle (button %s); "
+"hold the D-pad down to throw it back, up to throw it ahead. Accept: button %s. Back: button %s. "
+"Steering: the wheel; menus also take the D-pad."
+msgstr ""
+"Tăng tốc và phanh: bàn đạp. Drift: lẫy phải (nút %s). Vật phẩm: lẫy trái (nút %s); giữ D-pad "
+"xuống để ném ra sau, lên để ném ra trước. Chấp nhận: nút %s. Quay lại: nút %s. Lái: vô lăng; menu "
+"cũng dùng được D-pad."
+
+msgctxt "UI_MENU_WHEEL_CAL_DONE"
+msgid "Calibrated: the pedals, paddles and buttons are saved."
+msgstr "Đã hiệu chỉnh: bàn đạp, lẫy và nút đã được lưu."
+
+msgctxt "UI_MENU_WHEEL_CAL_NONE"
+msgid ""
+"Nothing has moved far enough yet. Watch the Axes row while you press it; Skip leaves this pedal "
+"out."
+msgstr "Chưa có gì dịch chuyển đủ xa. Hãy xem dòng Trục khi nhấn; Bỏ qua sẽ loại bàn đạp này."
+
+msgctxt "UI_MENU_WHEEL_CAL_AXIS"
+msgid "axis %d, %.0f %% of its span"
+msgstr "trục %d, %.0f %% hành trình"
+
+msgctxt "UI_MENU_WHEEL_CAL_BUTTON"
+msgid "button %d"
+msgstr "nút %d"
+
+msgctxt "UI_MENU_WHEEL_NEXT"
+msgid "Next"
+msgstr "Tiếp"
+
+msgctxt "UI_MENU_WHEEL_SKIP"
+msgid "Skip"
+msgstr "Bỏ qua"
+
+msgctxt "UI_MENU_WHEEL_CANCEL"
+msgid "Cancel"
+msgstr "Hủy"
+
+msgctxt "UI_MENU_WHEEL_STEERING"
+msgid "Wheel steering"
+msgstr "Lái bằng vô lăng"
+
+msgctxt "UI_MENU_WHEEL_RANGE"
+msgid "Wheel rotation"
+msgstr "Góc xoay vô lăng"
+
+msgctxt "UI_MENU_WHEEL_RANGE_DESC"
+msgid ""
+"The rotation your wheel's driver is set to, lock to lock (Thrustmaster Control Panel, Logitech G "
+"HUB, Fanatec or MOZA software). Set the same here so the angle reads true."
+msgstr ""
+"Góc xoay đặt trong driver vô lăng của bạn, từ đầu này đến đầu kia (Thrustmaster Control Panel, "
+"Logitech G HUB, phần mềm của Fanatec hoặc MOZA). Đặt giống vậy ở đây để góc được đọc đúng."
+
+msgctxt "UI_MENU_WHEEL_LOCK"
+msgid "Steering lock"
+msgstr "Góc lái tối đa"
+
+msgctxt "UI_MENU_WHEEL_LOCK_DESC"
+msgid ""
+"How far you turn the wheel for the game's full steering, lock to lock. Lower is quicker; past it "
+"the soft lock pushes back."
+msgstr ""
+"Mức xoay vô lăng để đạt lái tối đa trong game, từ đầu này đến đầu kia. Thấp hơn thì nhanh hơn; "
+"vượt quá, khóa mềm sẽ đẩy ngược lại."
+
+msgctxt "UI_MENU_WHEEL_DZ_IN"
+msgid "Steering dead zone inside"
+msgstr "Vùng chết bên trong của lái"
+
+msgctxt "UI_MENU_WHEEL_DZ_IN_DESC"
+msgid "Turn around the centre that does nothing, as a share of half the lock."
+msgstr "Góc xoay quanh tâm không có tác dụng, tính theo tỷ lệ nửa góc lái tối đa."
+
+msgctxt "UI_MENU_WHEEL_LINEARITY"
+msgid "Steering linearity"
+msgstr "Độ tuyến tính của lái"
+
+msgctxt "UI_MENU_WHEEL_LINEARITY_DESC"
+msgid ""
+"1 is straight. Higher is finer around the centre and quicker towards the lock; lower is the "
+"opposite."
+msgstr ""
+"1 là tuyến tính. Cao hơn thì mịn hơn quanh tâm và nhanh hơn về phía giới hạn; thấp hơn thì ngược "
+"lại."
+
+msgctxt "UI_MENU_WHEEL_INVERT"
+msgid "Reverse steering"
+msgstr "Đảo chiều lái"
+
+msgctxt "UI_MENU_WHEEL_INVERT_DESC"
+msgid "For a wheel that reads left as right."
+msgstr "Dành cho vô lăng đọc trái thành phải."
+
+msgctxt "UI_MENU_WHEEL_PEDALS"
+msgid "Pedals and paddles"
+msgstr "Bàn đạp và lẫy"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_ON"
+msgid "Accelerator threshold"
+msgstr "Ngưỡng ga"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_ON_DESC"
+msgid ""
+"How far the accelerator goes down before the kart accelerates. Mario Kart's accelerator is on or "
+"off."
+msgstr ""
+"Phải nhấn ga xuống bao nhiêu thì kart mới tăng tốc. Ga trong Mario Kart chỉ có bật hoặc tắt."
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_PULSE"
+msgid "Partial throttle"
+msgstr "Ga một phần"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_PULSE_DESC"
+msgid ""
+"Part throttle presses the accelerator for that share of the time, so half travel gives about half "
+"the acceleration. Off: on or off at the threshold."
+msgstr ""
+"Ga một phần nhấn ga trong tỷ lệ thời gian đó, nên nhấn nửa hành trình cho khoảng nửa gia tốc. "
+"Tắt: chỉ bật hoặc tắt tại ngưỡng."
+
+msgctxt "UI_MENU_WHEEL_BRAKE_ON"
+msgid "Brake threshold"
+msgstr "Ngưỡng phanh"
+
+msgctxt "UI_MENU_WHEEL_BRAKE_ON_DESC"
+msgid "How far the brake goes down before the kart brakes or reverses."
+msgstr "Phải nhấn phanh xuống bao nhiêu thì kart mới phanh hoặc lùi."
+
+msgctxt "UI_MENU_WHEEL_CLUTCH"
+msgid "Clutch pedal"
+msgstr "Bàn đạp côn"
+
+msgctxt "UI_MENU_WHEEL_CLUTCH_DESC"
+msgid "What the clutch does in the game. Drift makes a clutch kick start a drift."
+msgstr "Bàn đạp côn làm gì trong game. Drift khiến cú đạp côn bắt đầu một cú drift."
+
+msgctxt "UI_MENU_WHEEL_PADDLE_RIGHT"
+msgid "Right paddle"
+msgstr "Lẫy phải"
+
+msgctxt "UI_MENU_WHEEL_PADDLE_LEFT"
+msgid "Left paddle"
+msgstr "Lẫy trái"
+
+msgctxt "UI_MENU_WHEEL_PADDLE_DESC"
+msgid "What the paddle does in the game. Calibrate first, so the game knows which button it is."
+msgstr "Lẫy làm gì trong game. Hãy hiệu chỉnh trước để game biết đó là nút nào."
+
+msgctxt "UI_MENU_WHEEL_ACT_NONE"
+msgid "Nothing"
+msgstr "Không"
+
+msgctxt "UI_MENU_WHEEL_ACT_DRIFT"
+msgid "Drift / hop"
+msgstr "Drift / nhảy"
+
+msgctxt "UI_MENU_WHEEL_ACT_ITEM"
+msgid "Item"
+msgstr "Vật phẩm"
+
+msgctxt "UI_MENU_WHEEL_ACT_BRAKE"
+msgid "Brake"
+msgstr "Phanh"
+
+msgctxt "UI_MENU_WHEEL_ACT_ACCEL"
+msgid "Accelerate"
+msgstr "Tăng tốc"
+
+msgctxt "UI_MENU_WHEEL_FFB_GROUP"
+msgid "Wheel force feedback"
+msgstr "Phản hồi lực vô lăng"
+
+msgctxt "UI_MENU_WHEEL_FFB_ON"
+msgid "Force feedback"
+msgstr "Phản hồi lực"
+
+msgctxt "UI_MENU_WHEEL_FFB_ON_DESC"
+msgid "The road, the soft lock and the game's own rumble through the wheel's motor."
+msgstr "Mặt đường, khóa mềm và độ rung của chính game qua mô-tơ vô lăng."
+
+msgctxt "UI_MENU_WHEEL_FFB"
+msgid "Overall strength"
+msgstr "Cường độ chung"
+
+msgctxt "UI_MENU_WHEEL_FFB_DESC"
+msgid "Scales every force. Lower it if the wheel clips (its strongest forces all feel the same)."
+msgstr ""
+"Điều chỉnh mọi lực. Hãy giảm nếu vô lăng bị quá tải (các lực mạnh nhất có cảm giác như nhau)."
+
+msgctxt "UI_MENU_WHEEL_FFB_SPRING"
+msgid "Centring"
+msgstr "Lực về tâm"
+
+msgctxt "UI_MENU_WHEEL_FFB_SPRING_DESC"
+msgid "The pull back to centre: light when slow, strong at speed, almost gone in the air."
+msgstr "Lực kéo về tâm: nhẹ khi chậm, mạnh khi nhanh, gần như mất khi ở trên không."
+
+msgctxt "UI_MENU_WHEEL_FFB_ROAD"
+msgid "Road feel"
+msgstr "Cảm giác mặt đường"
+
+msgctxt "UI_MENU_WHEEL_FFB_ROAD_DESC"
+msgid ""
+"The slide's pull through corners and drifts, from the kart's speed and turn, read from the game's "
+"camera."
+msgstr ""
+"Lực kéo của việc trượt khi vào cua và drift, tính từ tốc độ và hướng lái của kart, đọc từ camera "
+"của game."
+
+msgctxt "UI_MENU_WHEEL_FFB_BUMPS"
+msgid "Bumps and hits"
+msgstr "Va chạm và cú đập"
+
+msgctxt "UI_MENU_WHEEL_FFB_BUMPS_DESC"
+msgid "A thud for landings and for hitting a wall, a kart or an item."
+msgstr "Một cú thịch khi tiếp đất và khi va vào tường, kart hoặc vật phẩm."
+
+msgctxt "UI_MENU_WHEEL_FFB_RUMBLE"
+msgid "Game rumble"
+msgstr "Độ rung của game"
+
+msgctxt "UI_MENU_WHEEL_FFB_RUMBLE_DESC"
+msgid "The game's own vibration (items, boosts, hits, rough ground) played on the wheel."
+msgstr "Độ rung của chính game (vật phẩm, tăng tốc, va chạm, mặt đất gồ ghề) phát trên vô lăng."
+
+msgctxt "UI_MENU_WHEEL_FFB_SOFTLOCK"
+msgid "Soft lock"
+msgstr "Khóa mềm"
+
+msgctxt "UI_MENU_WHEEL_FFB_SOFTLOCK_DESC"
+msgid ""
+"A wall at the steering lock, so a wheel set to a wider rotation stops where the game's steering "
+"does."
+msgstr ""
+"Một bức tường ở giới hạn lái, để vô lăng đặt góc xoay rộng hơn dừng đúng chỗ lái của game dừng."
+
+msgctxt "UI_MENU_WHEEL_FFB_INVERT"
+msgid "Reverse force"
+msgstr "Đảo chiều lực"
+
+msgctxt "UI_MENU_WHEEL_FFB_INVERT_DESC"
+msgid ""
+"The game finds the way your wheel pushes by itself, with a short nudge in the menus after it "
+"connects. Turn this on only if the soft lock pushes past the lock instead of stopping it."
+msgstr ""
+"Game tự tìm hướng vô lăng đẩy, bằng một cú giật nhẹ trong menu sau khi kết nối. Chỉ bật khi khóa "
+"mềm đẩy vượt quá giới hạn thay vì chặn lại."
+
 msgctxt "UI_BINDS_HELP"
 msgid ""
 "Select a cell and press A or Enter, then the key, mouse button or controller button. Delete or X "
@@ -2228,6 +2611,26 @@ msgstr "không (1:1)"
 msgctxt "UI_MENU_OV_SCALE_BILINEAR"
 msgid "bilinear"
 msgstr "song tuyến"
+
+msgctxt "UI_MENU_OV_UPSCALER"
+msgid "AI upscaling"
+msgstr "Nâng phân giải bằng AI"
+
+msgctxt "UI_MENU_OV_FMT_UPSCALE"
+msgid "%s %ux%u -> %ux%u"
+msgstr "%s %ux%u -> %ux%u"
+
+msgctxt "UI_MENU_OV_FMT_3D_PCT"
+msgid "3D %.0f%%"
+msgstr "3D %.0f%%"
+
+msgctxt "UI_MENU_OV_DEFAULT"
+msgid "default"
+msgstr "mặc định"
+
+msgctxt "UI_MENU_OV_REQUESTED"
+msgid "requested"
+msgstr "yêu cầu"
 
 msgctxt "UI_LAUNCH_SUBTITLE"
 msgid "Static recompilation for PC"

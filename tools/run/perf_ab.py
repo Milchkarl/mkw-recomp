@@ -12,21 +12,23 @@ scratchpad/NAME.perf; runs before host_ms and -k CLOCK_MONOTONIC cannot be split
 
 import argparse
 import bisect
-import csv
 import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools/runner"))
+
+import abstat  # noqa: E402  frames.tsv rows, less one cut mid-line
+import paths  # noqa: E402  build/run, or MKW_RUN_DIR
 
 
 def frames(name: str) -> tuple[list[float], list[int]]:
-    with (ROOT / f"build/run/{name}.frames.tsv").open(newline="") as f:
-        rows = [r for r in csv.DictReader(f, delimiter="\t") if float(r["world_ms"]) >= 0]
+    rows = [r for r in abstat.read_rows(paths.run_dir() / f"{name}.frames.tsv") if r["world_ms"] >= 0]
     if not rows or "host_ms" not in rows[0]:
         sys.exit(f"{name}: no host_ms column in frames.tsv (a run before 27/11/2026)")
-    return [float(r["host_ms"]) for r in rows], [int(r["ab"]) for r in rows]
+    return [r["host_ms"] for r in rows], [int(r["ab"]) for r in rows]
 
 
 def main() -> None:

@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable
 
 import ctl
+import logread
 from paths import Run
 
 
@@ -34,14 +35,9 @@ def wait_seq(run: Run, offset: int, what: str, node: str, alive: Callable[[], bo
     """Waits for "seq: WHAT NODE frame N" past byte OFFSET of the log: (frame, offset just after that line)."""
     pat = re.compile(rf"seq: {what} {re.escape(node)} frame (\d+)")
     while True:
-        with run.log.open("rb") as f:
-            f.seek(offset)
-            data = f.read()
-        pos = 0
-        for raw in data.splitlines(keepends=True):
-            pos += len(raw)
-            if raw.endswith(b"\n") and (m := pat.search(raw.decode(errors="replace"))):
-                return int(m[1]), offset + pos
+        for line, end in logread.tail(run.log, offset):
+            if m := pat.search(line):
+                return int(m[1]), end
         if not alive():
             raise AtError(f"at: the run ended before {what} {node}")
         time.sleep(poll)

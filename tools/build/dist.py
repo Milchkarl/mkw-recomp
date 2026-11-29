@@ -33,6 +33,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -144,16 +145,15 @@ WIN_DLLS = ["SDL3.dll", "libopus-0.dll", "libusb-1.0.dll"]   # libusb: SDL3.dll 
 
 
 def sha256(path: Path) -> str:
-    h = hashlib.sha256()
     with path.open("rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def fetch(url: str, want: str, name: str = "") -> Path:
-    """url into build/dist/dl (as name when given: files of the same name from different places), checked."""
-    path = DL / (name or url.rsplit("/", 1)[1].replace("%2B", "+"))
+def fetch(url: str, want: str, name: str = "", dl: Path = DL) -> Path:
+    """url into dl, build/dist/dl by default (as name when given: files of the same name from different places),
+    checked against its sha256 (windeps.py downloads through it too, into build/win/dl)."""
+    path = dl / (name or urllib.parse.unquote(url.rsplit("/", 1)[1]))
+    path.parent.mkdir(parents=True, exist_ok=True)
     if not path.is_file():
         print(f"get {url}", flush=True)
         part = path.with_suffix(path.suffix + ".part")

@@ -166,9 +166,11 @@ def note_translations() -> None:
     sys.path.insert(0, str(ROOT / "tools/docs"))
     import i18n_readme
 
-    for p in i18n_readme.stale():
-        print(f"docs: note: {p} was translated from an older README.md: update docs/i18n/<lang>.body.md and run "
-              "tools/docs/i18n_readme.py", file=sys.stderr)  # fmt: skip
+    # one line for all of them: eight lines on every commit buried the rest of the output (28/11/2026)
+    langs = [p.removeprefix("docs/i18n/README.").removesuffix(".md") for p in i18n_readme.stale()]
+    if langs:
+        print(f"docs: note: README translations older than README.md ({', '.join(langs)}): update "
+              "docs/i18n/<lang>.body.md and run tools/docs/i18n_readme.py", file=sys.stderr)  # fmt: skip
 
 
 def main() -> int:

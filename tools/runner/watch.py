@@ -17,6 +17,7 @@ import ctl, logread
 from paths import ROOT, Run
 
 ALWAYS = r"FATAL|GPU_GUARD:.*destroyed|device fault"
+NO_PICTURE = "the picture is not valid (MKW_GPU_SIM)"   # vk_gpu_sim.c: recorded commands are not executed
 
 
 @dataclass
@@ -62,12 +63,14 @@ def watch(run: Run, pattern: str | None = None, *, timing: Timing | None = None,
     next_black = time.monotonic() + t.black_every
 
     def drain() -> None:
-        nonlocal pos
+        nonlocal pos, black
         with run.log.open("rb") as f:
             f.seek(pos)
             data = f.read()
         cut = data.rfind(b"\n") + 1   # a line still being written waits for the next read
         for ln in data[:cut].decode(errors="replace").splitlines():
+            if NO_PICTURE in ln:
+                black = False   # nothing is drawn (st4, 28/11/2026: BLACK on a trace run with MKW_GPU_SIM)
             if pat.search(ln):
                 say(ln.split("] ", 1)[-1])
         pos += cut

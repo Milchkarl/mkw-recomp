@@ -54,17 +54,45 @@ static struct {
     int closing, wb_active;    // vk_texpre_shutdown: no new writer; writers still running
     PlatCond wb_cv;            // wb_active fell to 0
     volatile int32_t nbad, nfailed;   // entries in bad and in failed (read without the lock while 0)
+    uint32_t enc;              // vk_astc_encoder_id: part of a raw file's name
+    uint64_t cap;              // MKW_TEXPRE_MAX_MIB in bytes (0: none)
+    uint64_t disk;             // bytes of the raw files of earlier runs, once wb_pass has added them up (disk_known)
+    int disk_known;
 } T = {.have = {.klen = 8}, .raw = {.klen = 8}, .seen = {.klen = 8}, .wb_seen = {.klen = 8}, .bad = {.klen = 8}, .failed = {.klen = 8}};
 static PlatOnce t_once = PLAT_ONCE_INIT;
 
 #define BC1_SALT 0x9e3779b97f4a7c15ull   // T.have and T.seen key of a hash's BC1 file
+static uint64_t bc_key(uint64_t h, int bc) { return bc == 2 ? h ^ BC1_SALT : h; }
+
+// A write-back file: <storage hash>.<encoder id>.bc7.raw or .bc1.raw. The encoder id (vk_astc_encoder_id) is in the
+// name because the blocks are the GPU encoder's: with the storage hash alone, a better encoder would have gone on
+// uploading the blocks of the one before it.
+static void raw_path(char *out, size_t n, uint64_t h, int bc) {
+    snprintf(out, n, "%s/%016llx.%08x.%s.raw", T.dir, (unsigned long long)h, T.enc, bc == 2 ? "bc1" : "bc7");
+}
+
+// A name of the cache's directory: 1 with *h and *bc for a raw file of this encoder, 0 for one of another encoder or of
+// before the id was in the name (<hash>.bc7.raw), -1 for anything else. Only names in the spelling raw_path writes
+// count: this decides what the start pass deletes.
+static int raw_name(const char *name, uint64_t *h, int *bc) {
+    char *end, canon[48];
+    *h = strtoull(name, &end, 16);
+    if (end != name + 16) return -1;
+    int old = !strcmp(end, ".bc7.raw") || !strcmp(end, ".bc1.raw");
+    unsigned long id = old || *end != '.' ? 0 : strtoul(end + 1, &end, 16);
+    if ((!old && end != name + 25) || (strcmp(end, ".bc7.raw") && strcmp(end, ".bc1.raw"))) return -1;
+    *bc = end[3] == '1' ? 2 : 1;
+    if (old) snprintf(canon, sizeof canon, "%016llx%s", (unsigned long long)*h, end);
+    else snprintf(canon, sizeof canon, "%016llx.%08lx%s", (unsigned long long)*h, id, end);
+    if (strcmp(canon, name)) return -1;   // strtoull also takes a sign, 0x and upper case
+    return !old && id == T.enc;
+}
 
 static int raw_cb(const char *name, void *ctx) {   // plat_file_list of the write-back's .raw files
     (void)ctx;
-    char *end;
-    uint64_t h = strtoull(name, &end, 16);
-    if (end == name + 16 && !strcmp(end, ".bc1.raw")) h ^= BC1_SALT;
-    if (end == name + 16 && (!strcmp(end, ".bc7.raw") || !strcmp(end, ".bc1.raw"))) nvn_hm_put(&T.raw, &h, (void *)1);
+    uint64_t h;
+    int bc;
+    if (raw_name(name, &h, &bc) == 1) h = bc_key(h, bc), nvn_hm_put(&T.raw, &h, (void *)1);
     return 1;
 }
 
@@ -75,6 +103,30 @@ static int list_cb(const char *name, void *ctx) {   // plat_file_list: 1 goes on
     if (end == name + 16 && !strcmp(end, ".bc1.zst")) h ^= BC1_SALT;   // BC1 blocks of the same storage (write-back)
     if (end == name + 16 && (!strcmp(end, ".bc7.zst") || !strcmp(end, ".bc1.zst"))) nvn_hm_put(&T.have, &h, (void *)1);
     return 1;
+}
+
+#define WB_CAP_MIB 40960   // MKW_TEXPRE_MAX_MIB's default (wb_pass says why)
+static void wb_pass(void *arg);
+
+// MKW_TEXPRE_MAX_MIB in bytes: a whole number of MiB, digits only, small enough that the shift to bytes cannot wrap (as
+// vk_sparse.c's parse_mib). Anything else warns and keeps the default: a typo must not lift the cap, as strtoull's 0
+// for "off" would.
+static uint64_t cap_bytes(void) {
+    const char *e = cfg_get("MKW_TEXPRE_MAX_MIB");
+    uint64_t v = 0;
+    int ok = e && *e;
+    for (const char *c = e; ok && *c; c++) {
+        ok = *c >= '0' && *c <= '9' && v < (1ull << 40);
+        v = v * 10 + (uint64_t)(*c - '0');
+    }
+    if (e && *e && !ok) rt_log("vk: texture cache: MKW_TEXPRE_MAX_MIB=%s is not a whole number of MiB: default used", e);
+    return (ok ? v : WB_CAP_MIB) << 20;
+}
+
+static const char *cap_text(char *out, size_t n) {
+    if (T.cap) snprintf(out, n, "%llu MiB", (unsigned long long)(T.cap >> 20));
+    else snprintf(out, n, "none");
+    return out;
 }
 
 static void t_init(void *arg) {
@@ -89,13 +141,19 @@ static void t_init(void *arg) {
     const char *wb = cfg_get("MKW_TEXPRE_WRITEBACK"), *r = cfg_get("MKW_TEXPRE_RECORD");
     T.writeback = !(wb && !strcmp(wb, "0"));
     T.record = r && *r ? strcmp(r, "0") != 0 : !T.writeback;   // the source files only feed --texpre
+    T.enc = vk_astc_encoder_id();
+    T.cap = cap_bytes();
     plat_file_list(T.dir, ".zst", list_cb, NULL);
     plat_file_list(T.dir, ".raw", raw_cb, NULL);
     if (T.writeback) plat_file_mkdir_p(T.dir);   // the source recorder made it (<dir>/src); the write-back writes at its top
     plat_cond_init(&T.wb_cv);
     T.on = 1;
-    rt_log("vk: precomputed BC7/BC1 textures in %s: %u (recording new ones: %s, GPU write-back: %s)", T.dir, T.have.n + T.raw.n,
-           T.record ? "on" : "off", T.writeback ? "on" : "off");
+    char cap[32];
+    rt_log("vk: precomputed BC7/BC1 textures in %s: %u (recording new ones: %s, GPU write-back: %s, encoder %08x, cap %s)",
+           T.dir, T.have.n + T.raw.n, T.record ? "on" : "off", T.writeback ? "on" : "off", T.enc, cap_text(cap, sizeof cap));
+    // T.raw is complete and no longer written: the pass reads it
+    if (T.writeback && !plat_thread_spawn(wb_pass, NULL, "texpre-pass", 0))
+        rt_log("vk: texture cache: no thread for its start pass: MKW_TEXPRE_MAX_MIB is not enforced in this run");
 }
 
 int vk_texpre_on(void) {
@@ -109,7 +167,6 @@ uint64_t vk_texpre_region_bytes(const VkTexpreRegion *r) {
     return (uint64_t)((r->w + 3) / 4) * ((r->h + 3) / 4) * 16 * r->slices;
 }
 
-static uint64_t bc_key(uint64_t h, int bc) { return bc == 2 ? h ^ BC1_SALT : h; }
 static int is_bad(uint64_t k) {
     if (!__atomic_load_n(&T.nbad, __ATOMIC_ACQUIRE)) return 0;
     plat_mutex_lock(&T.lock);
@@ -201,8 +258,8 @@ static void raw_worker(void *arg) {
 
 // Bytes [off, off + n) of h's raw file, which must hold fsize bytes, into dst.
 static int read_raw_at(uint64_t h, int bc, void *dst, uint64_t off, uint64_t n, uint64_t fsize) {
-    char path[PLAT_PATH_MAX + 32];
-    snprintf(path, sizeof path, "%s/%016llx.%s.raw", T.dir, (unsigned long long)h, bc == 2 ? "bc1" : "bc7");
+    char path[PLAT_PATH_MAX + 48];
+    raw_path(path, sizeof path, h, bc);
     if (plat_file_size(path) != (int64_t)fsize || off + n > fsize) return 0;
     PlatFile *f = plat_file_open(path);
     if (!f) return 0;
@@ -308,8 +365,8 @@ int vk_texpre_raw(uint64_t h, int bc, uint64_t size) {
     plat_once(&rd_once, rd_init, NULL);
     uint64_t key = bc_key(h, bc);
     if (!vk_texpre_on() || !nvn_hm_get(&T.raw, &key) || is_bad(key)) return 0;
-    char path[PLAT_PATH_MAX + 32];
-    snprintf(path, sizeof path, "%s/%016llx.%s.raw", T.dir, (unsigned long long)h, bc == 2 ? "bc1" : "bc7");
+    char path[PLAT_PATH_MAX + 48];
+    raw_path(path, sizeof path, h, bc);
     int ok = plat_file_size(path) == (int64_t)size;
     if (ok) {
         plat_mutex_lock(&T.lock);
@@ -419,8 +476,8 @@ void vk_texpre_record(uint64_t h, const nvn_texdesc *d, const VkTexpreRegion *rg
 }
 
 // ---- MKW_TEXPRE_WRITEBACK (default on with MKW_TEXPRE): the BC7 or BC1 blocks the GPU encoder made of an ASTC texture
-// are read back (vk_astc_bc_readback) and stored as <hash>.bc7.raw / <hash>.bc1.raw, so the next launch uploads them as
-// they are instead of decoding and encoding again on the GPU. On the Steam Deck (no native ASTC) that work came in upload
+// are read back (vk_astc_bc_readback) and stored as <hash>.<encoder id>.bc7.raw / .bc1.raw (raw_path), so the next launch
+// uploads them as they are instead of decoding and encoding again on the GPU. On the Steam Deck (no native ASTC) that work came in upload
 // batches of up to 121 ms on the single queue during the first lap of every race after a launch (q29-tl, 24/11/2026:
 // 2.4 G texels decoded in the race's first part, none after): the stutter the player saw. The blocks stored are the GPU
 // encoder's own, so the picture does not change. Files of earlier runs are listed once, at the first upload.
@@ -437,10 +494,124 @@ static int wb_claim(uint64_t h, int bc, uint64_t size) {
     if (!vk_texpre_on() || !T.writeback || !size) return 0;
     uint64_t k = bc_key(h, bc);
     plat_mutex_lock(&T.lock);
-    int ok = !nvn_hm_get(&T.wb_seen, &k) && T.wb_pending + size <= WB_PENDING_MAX;
+    // The cap (wb_pass): what earlier runs left, what this run has stored and what it is about to. Not checked until
+    // the pass has added the folder up, which then makes room for what was stored meanwhile; a file this run writes
+    // again is counted twice, so the cap comes early, not late.
+    int room = !T.cap || !T.disk_known || T.disk + T.wb_bytes + T.wb_pending + size <= T.cap;
+    int ok = room && !nvn_hm_get(&T.wb_seen, &k) && T.wb_pending + size <= WB_PENDING_MAX;
     if (ok) nvn_hm_put(&T.wb_seen, &k, (void *)1), T.wb_pending += size;
+    static int full_logged;
+    if (!room && !full_logged++)
+        rt_log("vk: texture cache at its cap (%.0f of %llu MiB, MKW_TEXPRE_MAX_MIB): textures not in it are not stored and "
+               "go through the GPU encoder at every launch", (T.disk + T.wb_bytes) / 1048576.0, (unsigned long long)(T.cap >> 20));
     plat_mutex_unlock(&T.lock);
     return ok;
+}
+
+// ---- The write-back's folder at the start of a run, on a thread of its own (spawned by t_init when the write-back is
+// on). Two things were missing (review of #867): nothing bounded the folder, and nothing told one encoder's files from
+// another's.
+// - A raw file whose name carries another encoder id, or none (written before the id was part of the name), is deleted:
+//   it would never be read again. New files have other names, so this cannot race with this run's writers.
+// - The files of earlier runs (the ones t_init listed) are added up, and the write-back stops storing once they and
+//   this run's files reach MKW_TEXPRE_MAX_MIB (default WB_CAP_MIB, 0: no cap). The default is above what the game can
+//   fill: the whole romfs in BC7 is 34.5 GiB (top of this file), and a Deck's folder after every cup held 30 GiB in
+//   56 904 files (28/11/2026). It is there for the folder that grows past that, and for a small disk to lower.
+// - A folder over the cap (the cap was lowered) loses the files written longest ago until it fits, together with what
+//   this run stored while the pass ran: the total is published in the same lock as that check, so wb_claim holds the
+//   cap from then on. Each file is marked bad before it goes, so this run sends its texture through the GPU encoder
+//   instead of reading a file that is leaving; a read queued just before that fails as any read does (read_failed) and
+//   the texture is uploaded again.
+// - plat_file_delete tells nothing, and Windows refuses a file a reader thread holds open (plat_file_open shares it
+//   for reading only): a file still there after its delete keeps its bytes in the total, and the log counts it.
+// There is no rotation: past the cap nothing more is stored, the files there stay. The sizes cost one stat a file,
+// 180-500 ms for 56 903 files on the Deck's NVMe right after a boot (q120, 28/11/2026), which is why it is not done in
+// t_init, on the thread of the first upload.
+typedef struct { uint64_t h, size, when; int bc; } WbFile;
+typedef struct { WbFile *f; int n, cap, stale, stuck_n, stop, oom; uint64_t bytes, stale_bytes, stuck; } WbPass;
+
+static int wb_closing(void) {
+    plat_mutex_lock(&T.lock);
+    int c = T.closing;
+    plat_mutex_unlock(&T.lock);
+    return c;
+}
+
+static int wb_delete(const char *path) {   // 1: the file is gone, as far as a stat tells
+    plat_file_delete(path);
+    return !plat_file_exists(path);
+}
+
+static int pass_cb(const char *name, void *ctx) {
+    WbPass *P = ctx;
+    uint64_t h;
+    int bc, mine = raw_name(name, &h, &bc);
+    if (mine < 0) return 1;
+    char path[PLAT_PATH_MAX + 64];
+    snprintf(path, sizeof path, "%s/%s", T.dir, name);
+    int64_t size = plat_file_size(path);
+    uint64_t k = bc_key(h, bc), bytes = size > 0 ? (uint64_t)size : 0;
+    if (!mine) {
+        if (wb_delete(path)) P->stale++, P->stale_bytes += bytes;
+        else P->stuck_n++, P->stuck += bytes;   // still in the folder: against the cap
+    } else if (size >= 0 && nvn_hm_get(&T.raw, &k)) {   // not in T.raw: written by this run, counted in T.wb_bytes
+        if (P->n == P->cap) {
+            WbFile *f = realloc(P->f, sizeof *f * (size_t)(P->cap ? 2 * P->cap : 4096));
+            if (!f) { P->stop = P->oom = 1; return 0; }
+            P->f = f, P->cap = P->cap ? 2 * P->cap : 4096;
+        }
+        P->f[P->n++] = (WbFile){h, bytes, 0, bc};
+        P->bytes += bytes;
+    }
+    return !(P->stop = wb_closing());
+}
+
+static int by_when(const void *a, const void *b) {
+    const WbFile *x = a, *y = b;
+    return x->when < y->when ? -1 : x->when > y->when;
+}
+
+static void wb_pass(void *arg) {
+    (void)arg;
+    plat_thread_background();   // off the frame's fast cores (MKW_FAST_CORES)
+    uint64_t t0 = plat_now_ns(), cut_bytes = 0;
+    WbPass P = {0};
+    int cut = 0, at = 0, sorted = 0, listed = plat_file_list(T.dir, ".raw", pass_cb, &P);
+    char path[PLAT_PATH_MAX + 48], cap[32];
+    while (listed && !P.stop) {
+        plat_mutex_lock(&T.lock);
+        int fits = !T.cap || P.bytes + P.stuck + T.wb_bytes + T.wb_pending <= T.cap || at == P.n;
+        if (fits) {
+            T.disk = P.bytes + P.stuck, T.disk_known = 1;
+        } else if (sorted) {
+            uint64_t k = bc_key(P.f[at].h, P.f[at].bc);
+            if (!nvn_hm_get(&T.bad, &k)) nvn_hm_put(&T.bad, &k, (void *)1), __atomic_add_fetch(&T.nbad, 1, __ATOMIC_RELEASE);
+        }
+        P.stop = T.closing;
+        plat_mutex_unlock(&T.lock);
+        if (fits || P.stop) break;
+        if (!sorted) {   // only a folder over its cap pays for the write times
+            for (int i = 0; i < P.n; i++) raw_path(path, sizeof path, P.f[i].h, P.f[i].bc), P.f[i].when = plat_path_write_time(path);
+            qsort(P.f, (size_t)P.n, sizeof *P.f, by_when);
+            sorted = 1;
+            continue;
+        }
+        raw_path(path, sizeof path, P.f[at].h, P.f[at].bc);
+        if (wb_delete(path)) P.bytes -= P.f[at].size, cut_bytes += P.f[at].size, cut++;
+        else P.stuck_n++;   // its bytes stay in P.bytes
+        at++;
+    }
+    free(P.f);
+    if (!listed || P.oom) {   // not added up: said, as the cap is then not checked in this run
+        rt_log("vk: texture cache: %s: MKW_TEXPRE_MAX_MIB is not enforced in this run",
+               P.oom ? "out of memory adding its folder up" : "its folder could not be listed");
+        return;
+    }
+    if (P.stop) return;   // closing
+    rt_log("vk: texture cache: %d files of earlier runs, %.0f MiB (cap %s, MKW_TEXPRE_MAX_MIB); deleted %d of another "
+           "encoder (%.0f MiB) and %d over the cap (%.0f MiB), %d could not be deleted; %.0f ms on a thread of its own",
+           P.n - cut, (P.bytes + P.stuck) / 1048576.0, cap_text(cap, sizeof cap), P.stale, P.stale_bytes / 1048576.0, cut,
+           cut_bytes / 1048576.0, P.stuck_n, (plat_now_ns() - t0) / 1e6);
 }
 
 // writer: it ran on a writer thread counted in wb_active (wb_ready).
@@ -463,7 +634,7 @@ static void wb_writer(void *arg) {
     plat_thread_background();   // off the frame's fast cores (MKW_FAST_CORES)
     VkTexpreWb *j = arg;
     char path[PLAT_PATH_MAX + 48], tmp[PLAT_PATH_MAX + 80];   // uncompressed: read back without decoding (load_raw)
-    snprintf(path, sizeof path, "%s/%016llx.%s.raw", T.dir, (unsigned long long)j->h, j->bc == 2 ? "bc1" : "bc7");
+    raw_path(path, sizeof path, j->h, j->bc);
     snprintf(tmp, sizeof tmp, "%s.%u.tmp", path, plat_thread_id());
     // On the disk before it takes its name (plat_file_write_atomic's way, in parts): without the sync a crash or a flat
     // battery can leave a file of the right size holding zeros, which the size check would take.

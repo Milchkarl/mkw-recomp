@@ -187,6 +187,7 @@ static uint64_t ft_frame(uint64_t frame, uint64_t now, uint64_t d) {
 // process memory, and which side holds the frame back. pace: the frame waited for pacing (vsync, the frame limiter) at
 // least 15% of the window; gpu: the GPU was busy for 80% of the frame interval or more (without timestamps: threads
 // waited for fences for half the interval or more); cpu otherwise.
+__attribute__((weak)) size_t nvn_cmd_census(char *out, size_t cap);   // nvn_api_cmd.c, absent in the tools
 static void perf_gpu_line(uint64_t frame, double interval_ms, double pace_share, uint64_t n) {
     PerfGpu g;
     memset(&g, 0, sizeof g);
@@ -209,6 +210,16 @@ static void perf_gpu_line(uint64_t frame, double interval_ms, double pace_share,
     rt_log("perf: frame %llu: %s; fence wait per frame: render thread %.2f ms, other threads %.2f ms; %s; ram working set "
            "%.0f MiB, private %.0f MiB; bound: %s",
            (unsigned long long)frame, gs, rw, ow, vs, ws, priv, bound);
+    // MKW_PRIV_LOG=N: every N frames, the private memory by allocation and what grew (win32_census.c; #961's leak)
+    static int every = -1;
+    static uint64_t last;
+    if (every < 0) every = cfg_get("MKW_PRIV_LOG") ? atoi(cfg_get("MKW_PRIV_LOG")) : 0;
+    char cb[2048];
+    if (every > 0 && frame >= last + (uint64_t)every) {
+        last = frame;
+        if (plat_private_census(cb, sizeof cb)) rt_log("mem: private census frame %llu: %s", (unsigned long long)frame, cb);
+        if (nvn_cmd_census && nvn_cmd_census(cb, sizeof cb)) rt_log("mem: private census frame %llu: %s", (unsigned long long)frame, cb);
+    }
 }
 
 // MKW_AB_INVERT=1 swaps the blocks (B A A B): a race's stretches are not equally heavy (sl-ab1, 06/11/2026: texture
@@ -263,6 +274,7 @@ void perf_present(uint64_t frame) {
     static int64_t win_prev[PERF_CNT_N];
     prof_render_tid = plat_thread_id();
     if (rt_trace & RT_TRACE_SCHED) kern_sched_report(frame);
+    kern_prio_frame(frame);
     seqwatch_frame(frame);
     if (!seqwatch_window()) hostfn_time_report(frame);
     uint64_t now = kern_now_ns(), d = last ? now - last : 0;

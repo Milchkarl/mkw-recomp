@@ -175,6 +175,17 @@ def test_watch_black_and_fatal(runenv: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert said[-1].startswith("watch: l5 ended")
 
 
+def test_watch_no_black_with_simulated_gpu(runenv: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """MKW_GPU_SIM does not execute the draws: a black window is expected there (st4, 28/11/2026)."""
+    monkeypatch.setenv("MKW_GPU_SIM", "3.5")
+    run = start_live("l6", monkeypatch, fps=200, black=True, fatal_at=900)
+    said: list[str] = []
+    t = watch.Timing(poll=0.1, stall_every=0.2, stall_after=100, black_every=0.3, black_after=3)
+    watch.watch(run, timing=t, say=said.append, lum=lambda p: 0, stacks=lambda r: runenv / "x")
+    assert not any("BLACK" in s for s in said), said
+    assert said[-1].startswith("watch: l6 ended")
+
+
 def test_outcome_rules() -> None:
     f = logread.LogFacts()
     assert logread.outcome(f, signal=9, timed_out=True, stopped=False) == "killed_timeout"

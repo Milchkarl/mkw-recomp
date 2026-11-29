@@ -1126,6 +1126,363 @@ msgstr ""
 "참고: Guide 버튼을 사용하는 경우 Steam의 'Guide button focuses Steam'(설정 -> 컨트롤러 -> 고급 설정)을 "
 "끄세요.\n\nWindows에서는 'Allow your controller to open Game Bar'(설정 -> 게임 -> Game Bar)도 끄세요."
 
+msgctxt "UI_MENU_WHEEL"
+msgid "Racing wheel"
+msgstr "레이싱 휠"
+
+msgctxt "UI_MENU_WHEEL_DEVICE_DESC"
+msgid ""
+"The wheel playing for this player: how far it is turned, the steering the game gets, and each "
+"pedal's travel."
+msgstr "이 플레이어의 휠: 돌린 정도, 게임에 전달되는 조향, 각 페달의 이동량."
+
+msgctxt "UI_MENU_WHEEL_LIVE"
+msgid "%.0f° (%+.0f %%)"
+msgstr "%.0f° (%+.0f %%)"
+
+msgctxt "UI_MENU_WHEEL_PEDALS_LIVE"
+msgid "Accelerator %s, brake %s, clutch %s"
+msgstr "가속 %s, 브레이크 %s, 클러치 %s"
+
+msgctxt "UI_MENU_WHEEL_NOT_SET"
+msgid "not calibrated"
+msgstr "보정 안 됨"
+
+msgctxt "UI_MENU_WHEEL_FFB_YES"
+msgid "force feedback on"
+msgstr "포스 피드백 켜짐"
+
+msgctxt "UI_MENU_WHEEL_FFB_NO"
+msgid "no force feedback"
+msgstr "포스 피드백 없음"
+
+msgctxt "UI_MENU_WHEEL_NO_FFB"
+msgid ""
+"No force feedback: the steering has no weight, resistance or road feel. Usually the wheel's PC "
+"driver is missing (a wheel named by numbers, such as 44F B696, is seen as a generic controller). "
+"Thrustmaster: install PC - DRIVERS FORCE FEEDBACK from support.thrustmaster.com. Logitech: G HUB. "
+"Fanatec, MOZA: their own driver. Then restart the game."
+msgstr ""
+"포스 피드백 없음: 조향에 무게, 저항, 노면 느낌이 없습니다. 보통 휠의 PC 드라이버가 없는 경우입니다(44F B696처럼 숫자로 된 이름의 휠은 일반 컨트롤러로 "
+"인식됩니다). Thrustmaster: support.thrustmaster.com에서 PC - DRIVERS FORCE FEEDBACK 설치. Logitech: G HUB. "
+"Fanatec, MOZA: 자체 드라이버. 그런 다음 게임을 다시 시작하세요."
+
+msgctxt "UI_MENU_WHEEL_ON"
+msgid "Steer with the wheel"
+msgstr "휠로 조향"
+
+msgctxt "UI_MENU_WHEEL_ON_DESC"
+msgid ""
+"Reads the wheel's angle against the steering lock, with its pedals and paddles. Off: the wheel "
+"works as its controller mapping makes it, a stick and buttons."
+msgstr "휠의 각도를 최대 회전각 기준으로 읽고 페달과 패들도 사용합니다. 끔: 휠은 컨트롤러 매핑대로 스틱과 버튼으로 동작합니다."
+
+msgctxt "UI_MENU_WHEEL_CALIBRATE"
+msgid "Calibrate pedals, paddles and buttons"
+msgstr "페달, 패들, 버튼 보정"
+
+msgctxt "UI_MENU_WHEEL_CALIBRATE_DESC"
+msgid ""
+"Finds which axis each pedal is, how far it travels, and which button each paddle is. Until then "
+"the pedals do nothing, so a wrong guess can never hold the accelerator down."
+msgstr "각 페달이 어느 축인지, 얼마나 움직이는지, 각 패들이 어느 버튼인지 찾습니다. 그전에는 페달이 동작하지 않으므로 잘못 인식해도 가속이 계속 눌리는 일은 없습니다."
+
+msgctxt "UI_MENU_WHEEL_CAL_REST"
+msgid "Centre the wheel and take your feet off the pedals, then choose Next."
+msgstr "휠을 중앙에 두고 페달에서 발을 뗀 다음 다음을 선택하세요."
+
+msgctxt "UI_MENU_WHEEL_CAL_THROTTLE"
+msgid ""
+"Press the accelerator all the way down and let it up again. The wheel's buttons do nothing in the "
+"menu until the calibration ends; Skip and Cancel take the mouse, the keyboard or the D-pad."
+msgstr "가속 페달을 끝까지 밟았다가 떼세요. 보정이 끝날 때까지 휠의 버튼은 메뉴에서 동작하지 않으며, 건너뛰기와 취소는 마우스, 키보드, 방향키로 선택합니다."
+
+msgctxt "UI_MENU_WHEEL_CAL_BRAKE"
+msgid "Press the brake all the way down and let it up again."
+msgstr "브레이크를 끝까지 밟았다가 떼세요."
+
+msgctxt "UI_MENU_WHEEL_CAL_CLUTCH"
+msgid "Press the clutch all the way down and let it up again. No clutch: Skip."
+msgstr "클러치를 끝까지 밟았다가 떼세요. 클러치가 없으면 건너뛰기."
+
+msgctxt "UI_MENU_WHEEL_CAL_PADDLE_R"
+msgid "Pull the right paddle and let it go."
+msgstr "오른쪽 패들을 당겼다가 놓으세요."
+
+msgctxt "UI_MENU_WHEEL_CAL_PADDLE_L"
+msgid "Pull the left paddle and let it go."
+msgstr "왼쪽 패들을 당겼다가 놓으세요."
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_A"
+msgid ""
+"Press the wheel button you want for accept in menus (Cross on a PlayStation wheel, A on an Xbox "
+"one)."
+msgstr "메뉴에서 확인에 쓸 휠 버튼을 누르세요(PlayStation 휠은 X, Xbox 휠은 A)."
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_B"
+msgid "Press the button you want for back (Circle or B)."
+msgstr "뒤로 가기에 쓸 버튼을 누르세요(원 또는 B)."
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_PLUS"
+msgid "Press the button you want for pause (Options or Menu)."
+msgstr "일시정지에 쓸 버튼을 누르세요(Options 또는 메뉴)."
+
+msgctxt "UI_MENU_WHEEL_BUTTONS_HELD"
+msgid "Buttons held"
+msgstr "누르고 있는 버튼"
+
+msgctxt "UI_MENU_WHEEL_BUTTONS_HELD_DESC"
+msgid ""
+"The number of each wheel button you hold now. The calibration asks for the ones the game needs."
+msgstr "지금 누르고 있는 휠 버튼의 번호입니다. 보정에서는 게임에 필요한 버튼을 물어봅니다."
+
+msgctxt "UI_MENU_WHEEL_AXES"
+msgid "Axes"
+msgstr "축"
+
+msgctxt "UI_MENU_WHEEL_AXES_DESC"
+msgid ""
+"Each axis of the wheel as it reads now, from -32768 to 32767. Press a pedal to see which axis it "
+"moves."
+msgstr "휠의 각 축을 현재 읽히는 값으로 표시합니다(-32768~32767). 페달을 밟아 어느 축이 움직이는지 확인하세요."
+
+msgctxt "UI_MENU_WHEEL_USES"
+msgid ""
+"Accelerate and brake: the pedals. Drift: right paddle (button %s). Item: left paddle (button %s); "
+"hold the D-pad down to throw it back, up to throw it ahead. Accept: button %s. Back: button %s. "
+"Steering: the wheel; menus also take the D-pad."
+msgstr ""
+"가속과 브레이크: 페달. 드리프트: 오른쪽 패들(버튼 %s). 아이템: 왼쪽 패들(버튼 %s). 방향키 아래를 누르고 있으면 뒤로, 위는 앞으로 던집니다. 확인: 버튼 %s. "
+"뒤로: 버튼 %s. 조향: 휠. 메뉴에서는 방향키도 쓸 수 있습니다."
+
+msgctxt "UI_MENU_WHEEL_CAL_DONE"
+msgid "Calibrated: the pedals, paddles and buttons are saved."
+msgstr "보정 완료: 페달, 패들, 버튼이 저장되었습니다."
+
+msgctxt "UI_MENU_WHEEL_CAL_NONE"
+msgid ""
+"Nothing has moved far enough yet. Watch the Axes row while you press it; Skip leaves this pedal "
+"out."
+msgstr "아직 충분히 움직인 것이 없습니다. 누르는 동안 축 줄을 보세요. 건너뛰기를 선택하면 이 페달은 제외됩니다."
+
+msgctxt "UI_MENU_WHEEL_CAL_AXIS"
+msgid "axis %d, %.0f %% of its span"
+msgstr "축 %d, 범위의 %.0f %%"
+
+msgctxt "UI_MENU_WHEEL_CAL_BUTTON"
+msgid "button %d"
+msgstr "버튼 %d"
+
+msgctxt "UI_MENU_WHEEL_NEXT"
+msgid "Next"
+msgstr "다음"
+
+msgctxt "UI_MENU_WHEEL_SKIP"
+msgid "Skip"
+msgstr "건너뛰기"
+
+msgctxt "UI_MENU_WHEEL_CANCEL"
+msgid "Cancel"
+msgstr "취소"
+
+msgctxt "UI_MENU_WHEEL_STEERING"
+msgid "Wheel steering"
+msgstr "휠 조향"
+
+msgctxt "UI_MENU_WHEEL_RANGE"
+msgid "Wheel rotation"
+msgstr "휠 회전각"
+
+msgctxt "UI_MENU_WHEEL_RANGE_DESC"
+msgid ""
+"The rotation your wheel's driver is set to, lock to lock (Thrustmaster Control Panel, Logitech G "
+"HUB, Fanatec or MOZA software). Set the same here so the angle reads true."
+msgstr ""
+"휠 드라이버에 설정된 회전각(끝에서 끝까지)입니다(Thrustmaster Control Panel, Logitech G HUB, Fanatec 또는 MOZA 소프트웨어). "
+"각도를 정확히 읽도록 여기에도 같은 값을 설정하세요."
+
+msgctxt "UI_MENU_WHEEL_LOCK"
+msgid "Steering lock"
+msgstr "조향 최대각"
+
+msgctxt "UI_MENU_WHEEL_LOCK_DESC"
+msgid ""
+"How far you turn the wheel for the game's full steering, lock to lock. Lower is quicker; past it "
+"the soft lock pushes back."
+msgstr "게임의 최대 조향을 위해 휠을 돌리는 정도(끝에서 끝까지)입니다. 낮을수록 빠르며, 그 이상은 소프트 락이 밀어냅니다."
+
+msgctxt "UI_MENU_WHEEL_DZ_IN"
+msgid "Steering dead zone inside"
+msgstr "조향 내부 데드존"
+
+msgctxt "UI_MENU_WHEEL_DZ_IN_DESC"
+msgid "Turn around the centre that does nothing, as a share of half the lock."
+msgstr "중앙 주변에서 아무 반응이 없는 회전 범위입니다(최대각의 절반에 대한 비율)."
+
+msgctxt "UI_MENU_WHEEL_LINEARITY"
+msgid "Steering linearity"
+msgstr "조향 선형성"
+
+msgctxt "UI_MENU_WHEEL_LINEARITY_DESC"
+msgid ""
+"1 is straight. Higher is finer around the centre and quicker towards the lock; lower is the "
+"opposite."
+msgstr "1이 직선입니다. 높을수록 중앙 부근은 섬세하고 끝으로 갈수록 빨라지며, 낮을수록 그 반대입니다."
+
+msgctxt "UI_MENU_WHEEL_INVERT"
+msgid "Reverse steering"
+msgstr "조향 반전"
+
+msgctxt "UI_MENU_WHEEL_INVERT_DESC"
+msgid "For a wheel that reads left as right."
+msgstr "왼쪽을 오른쪽으로 읽는 휠용입니다."
+
+msgctxt "UI_MENU_WHEEL_PEDALS"
+msgid "Pedals and paddles"
+msgstr "페달과 패들"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_ON"
+msgid "Accelerator threshold"
+msgstr "가속 임계값"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_ON_DESC"
+msgid ""
+"How far the accelerator goes down before the kart accelerates. Mario Kart's accelerator is on or "
+"off."
+msgstr "카트가 가속하기 전에 가속 페달을 얼마나 밟아야 하는지입니다. Mario Kart의 가속은 켜짐 또는 꺼짐뿐입니다."
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_PULSE"
+msgid "Partial throttle"
+msgstr "부분 가속"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_PULSE_DESC"
+msgid ""
+"Part throttle presses the accelerator for that share of the time, so half travel gives about half "
+"the acceleration. Off: on or off at the threshold."
+msgstr "부분 가속은 그 비율만큼의 시간 동안 가속을 누르므로 페달을 절반 밟으면 가속도 약 절반이 됩니다. 끔: 임계값에서 켜짐 또는 꺼짐."
+
+msgctxt "UI_MENU_WHEEL_BRAKE_ON"
+msgid "Brake threshold"
+msgstr "브레이크 임계값"
+
+msgctxt "UI_MENU_WHEEL_BRAKE_ON_DESC"
+msgid "How far the brake goes down before the kart brakes or reverses."
+msgstr "카트가 브레이크를 걸거나 후진하기 전에 브레이크를 얼마나 밟아야 하는지입니다."
+
+msgctxt "UI_MENU_WHEEL_CLUTCH"
+msgid "Clutch pedal"
+msgstr "클러치 페달"
+
+msgctxt "UI_MENU_WHEEL_CLUTCH_DESC"
+msgid "What the clutch does in the game. Drift makes a clutch kick start a drift."
+msgstr "게임에서 클러치가 하는 동작입니다. 드리프트로 하면 클러치를 차듯 밟을 때 드리프트가 시작됩니다."
+
+msgctxt "UI_MENU_WHEEL_PADDLE_RIGHT"
+msgid "Right paddle"
+msgstr "오른쪽 패들"
+
+msgctxt "UI_MENU_WHEEL_PADDLE_LEFT"
+msgid "Left paddle"
+msgstr "왼쪽 패들"
+
+msgctxt "UI_MENU_WHEEL_PADDLE_DESC"
+msgid "What the paddle does in the game. Calibrate first, so the game knows which button it is."
+msgstr "게임에서 패들이 하는 동작입니다. 먼저 보정해서 게임이 어느 버튼인지 알게 하세요."
+
+msgctxt "UI_MENU_WHEEL_ACT_NONE"
+msgid "Nothing"
+msgstr "없음"
+
+msgctxt "UI_MENU_WHEEL_ACT_DRIFT"
+msgid "Drift / hop"
+msgstr "드리프트 / 홉"
+
+msgctxt "UI_MENU_WHEEL_ACT_ITEM"
+msgid "Item"
+msgstr "아이템"
+
+msgctxt "UI_MENU_WHEEL_ACT_BRAKE"
+msgid "Brake"
+msgstr "브레이크"
+
+msgctxt "UI_MENU_WHEEL_ACT_ACCEL"
+msgid "Accelerate"
+msgstr "가속"
+
+msgctxt "UI_MENU_WHEEL_FFB_GROUP"
+msgid "Wheel force feedback"
+msgstr "휠 포스 피드백"
+
+msgctxt "UI_MENU_WHEEL_FFB_ON"
+msgid "Force feedback"
+msgstr "포스 피드백"
+
+msgctxt "UI_MENU_WHEEL_FFB_ON_DESC"
+msgid "The road, the soft lock and the game's own rumble through the wheel's motor."
+msgstr "노면, 소프트 락, 게임 자체의 진동을 휠 모터로 전달합니다."
+
+msgctxt "UI_MENU_WHEEL_FFB"
+msgid "Overall strength"
+msgstr "전체 세기"
+
+msgctxt "UI_MENU_WHEEL_FFB_DESC"
+msgid "Scales every force. Lower it if the wheel clips (its strongest forces all feel the same)."
+msgstr "모든 힘의 크기를 조절합니다. 휠이 클리핑되면(가장 강한 힘이 모두 같게 느껴지면) 낮추세요."
+
+msgctxt "UI_MENU_WHEEL_FFB_SPRING"
+msgid "Centring"
+msgstr "센터링"
+
+msgctxt "UI_MENU_WHEEL_FFB_SPRING_DESC"
+msgid "The pull back to centre: light when slow, strong at speed, almost gone in the air."
+msgstr "중앙으로 되돌리는 힘: 느릴 때는 약하고, 속도가 높으면 강하며, 공중에서는 거의 없습니다."
+
+msgctxt "UI_MENU_WHEEL_FFB_ROAD"
+msgid "Road feel"
+msgstr "노면 느낌"
+
+msgctxt "UI_MENU_WHEEL_FFB_ROAD_DESC"
+msgid ""
+"The slide's pull through corners and drifts, from the kart's speed and turn, read from the game's "
+"camera."
+msgstr "코너와 드리프트에서 미끄러지는 힘으로, 카트의 속도와 회전을 게임 카메라에서 읽어 계산합니다."
+
+msgctxt "UI_MENU_WHEEL_FFB_BUMPS"
+msgid "Bumps and hits"
+msgstr "충격과 충돌"
+
+msgctxt "UI_MENU_WHEEL_FFB_BUMPS_DESC"
+msgid "A thud for landings and for hitting a wall, a kart or an item."
+msgstr "착지할 때와 벽, 카트, 아이템에 부딪힐 때의 쿵 하는 충격입니다."
+
+msgctxt "UI_MENU_WHEEL_FFB_RUMBLE"
+msgid "Game rumble"
+msgstr "게임 진동"
+
+msgctxt "UI_MENU_WHEEL_FFB_RUMBLE_DESC"
+msgid "The game's own vibration (items, boosts, hits, rough ground) played on the wheel."
+msgstr "게임 자체의 진동(아이템, 부스트, 충돌, 거친 노면)을 휠에서 재생합니다."
+
+msgctxt "UI_MENU_WHEEL_FFB_SOFTLOCK"
+msgid "Soft lock"
+msgstr "소프트 락"
+
+msgctxt "UI_MENU_WHEEL_FFB_SOFTLOCK_DESC"
+msgid ""
+"A wall at the steering lock, so a wheel set to a wider rotation stops where the game's steering "
+"does."
+msgstr "최대 조향각에 벽을 만들어, 더 넓은 회전각으로 설정된 휠도 게임의 조향이 멈추는 곳에서 멈추게 합니다."
+
+msgctxt "UI_MENU_WHEEL_FFB_INVERT"
+msgid "Reverse force"
+msgstr "힘 반전"
+
+msgctxt "UI_MENU_WHEEL_FFB_INVERT_DESC"
+msgid ""
+"The game finds the way your wheel pushes by itself, with a short nudge in the menus after it "
+"connects. Turn this on only if the soft lock pushes past the lock instead of stopping it."
+msgstr "게임은 연결 후 메뉴에서 짧게 밀어 보며 휠이 미는 방향을 스스로 찾습니다. 소프트 락이 멈추지 않고 한계 너머로 밀 때만 켜세요."
+
 msgctxt "UI_BINDS_HELP"
 msgid ""
 "Select a cell and press A or Enter, then the key, mouse button or controller button. Delete or X "
@@ -2145,6 +2502,26 @@ msgstr "없음(1:1)"
 msgctxt "UI_MENU_OV_SCALE_BILINEAR"
 msgid "bilinear"
 msgstr "바이리니어"
+
+msgctxt "UI_MENU_OV_UPSCALER"
+msgid "AI upscaling"
+msgstr "AI 업스케일링"
+
+msgctxt "UI_MENU_OV_FMT_UPSCALE"
+msgid "%s %ux%u -> %ux%u"
+msgstr "%s %ux%u -> %ux%u"
+
+msgctxt "UI_MENU_OV_FMT_3D_PCT"
+msgid "3D %.0f%%"
+msgstr "3D %.0f%%"
+
+msgctxt "UI_MENU_OV_DEFAULT"
+msgid "default"
+msgstr "기본값"
+
+msgctxt "UI_MENU_OV_REQUESTED"
+msgid "requested"
+msgstr "요청"
 
 msgctxt "UI_LAUNCH_SUBTITLE"
 msgid "Static recompilation for PC"

@@ -84,6 +84,15 @@ int gfx_hdr_output(uint16_t *peak, uint16_t *white) {
     return on;
 }
 
+// The start screen has no swapchain, so gfx_hdr_output says SDR there and the menu's HDR rows stayed greyed out: the
+// tone mapper could not be picked before the game ran (28/11/2026, Windows with HDR on). Its window's display answers
+// as the game's will at Play, through the same query gfx_hdr_pick makes.
+int gfx_hdr_expected(void *sdl_window) {
+    if (!strcmp(cfg_value("MKW_HDR"), "off")) return 0;
+    float white, headroom;
+    return wsys_hdr_of(sdl_window, &white, &headroom) != 0;
+}
+
 int gfx_hdr_cfg_changed(void) { return strcmp(cfg_value("MKW_HDR"), g_cfg) != 0; }
 
 int gfx_hdr_pick(const VkSurfaceFormatKHR *fmts, uint32_t n, VkSurfaceFormatKHR *out) {

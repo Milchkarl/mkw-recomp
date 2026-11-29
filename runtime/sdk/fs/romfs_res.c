@@ -10,8 +10,9 @@
 // [ForDiv,ForDiv4], 1080/900/1440; it renders at 2560x1440). The integers are patched where they are: every *For3D*
 // field to LINES / 0.65 when docked (the scene renders at 65 % of For3D lines whatever the GPU load: 720 -> 1108,
 // measured in races 31/10/2026) and to LINES in handheld mode (MKW_OPERATION_MODE=handheld: the scene renders at all of
-// For3D's lines, 540 -> 831 drew 1476x828; measured with MKW_PASS_TIMING on 1.8.0 13/11/2026), and every *Screen*
-// field to LINES. The archive is compressed again and written with its manifest.tsv to
+// For3D's lines, 540 -> 831 drew 1476x828; measured with MKW_PASS_TIMING on 1.8.0 13/11/2026), except 2 players'
+// For3DForDiv, to LINES (each half renders at all of its lines: 984x1108 at 720 / 0.65, 28/11/2026), and every
+// *Screen* field to LINES. The archive is compressed again and written with its manifest.tsv to
 // <game dir>/cache/resolution-<LINES>/, which romfs.c loads as an overlay (MKW_ROMFS_PATCHES, when that is unset). A
 // directory already written for the same original is reused.
 #include <math.h>
@@ -31,6 +32,7 @@
 #define ARCHIVE_DIR "System/GymlArchive/general_format.Product_"   // + the version and ".sarc.zs"
 #define MEMBER "Gyml/GamePerformanceGraphicsConfigGParam/30_Extendted.game__GamePerformanceGraphicsConfigGParam.bgyml"
 #define SCENE_SCALE 0.65   // docked; handheld renders all of For3D's lines
+#define PATCHER "div2-1x"  // in the manifest: an overlay written before a change to the patched values is written again
 
 // The temporal upscalers (MKW_TEMPORAL, gfx/vk/exec/vk_temporal.c) render the 3D scene at a share of the screen's
 // lines (MKW_TEMPORAL_QUALITY) and take the place of the game's own upscale from the scene to the screen; in thousandths,
@@ -80,11 +82,12 @@ static size_t sarc_find(const uint8_t *s, size_t n, const char *name, size_t *le
 }
 
 // Every integer field of the BYML at b whose dotted name contains For3D or Screen (the root dictionary and the
-// dictionaries in it, as resolution.py byml_root_fields): set to r3d or screen (0: kept). The float LODDistanceRatio
+// dictionaries in it, as resolution.py byml_root_fields): set to r3d or screen (0: kept), the 2-player For3DForDiv to
+// div. The float LODDistanceRatio
 // (2.0 in 1.0.0: the distance at which objects switch to their simpler models) to lod when lod > 0. Returns how many
 // changed.
 static int patch_dict(uint8_t *b, size_t n, uint32_t keys_off, uint32_t node, const char *prefix, uint32_t r3d,
-                      uint32_t screen, float lod, int depth) {
+                      uint32_t div, uint32_t screen, float lod, int depth) {
     if (node + 4 > n || depth > 4) return 0;
     uint32_t count = u24(b + node + 1), nkeys = u24(b + keys_off + 1), changed = 0;
     for (uint32_t k = 0; k < count && node + 4 + 8 * (k + 1) <= n; k++) {
@@ -97,12 +100,16 @@ static int patch_dict(uint8_t *b, size_t n, uint32_t keys_off, uint32_t node, co
         if (type == 0xC1) {
             char sub[160];
             snprintf(sub, sizeof sub, "%s.", name);
-            changed += patch_dict(b, n, keys_off, u32(e + 4), sub, r3d, screen, lod, depth + 1);
+            changed += patch_dict(b, n, keys_off, u32(e + 4), sub, r3d, div, screen, lod, depth + 1);
         } else if (type == 0xD2 && lod > 0 && !strcmp(name, "LODDistanceRatio")) {   // float
             memcpy(e + 4, &lod, 4);   // little-endian, as the BYML
             changed++;
         } else if (type == 0xD1 || type == 0xD3) {   // int, uint
-            uint32_t v = strstr(name, "For3D") ? r3d : strstr(name, "Screen") ? screen : 0;
+            // 2 players (For3DForDiv, not ForDiv4) render each half at all of its lines, not 65 %: build/cap/race2pl
+            // at 720 drew 984x1108 per half with For3DForDiv = 720 / 0.65, 2.37x the pixels asked for (28/11/2026;
+            // found by MKW-THWOMP f8e2b113, MIT)
+            int two = strstr(name, "For3DForDiv") && !strstr(name, "For3DForDiv4");
+            uint32_t v = two ? div : strstr(name, "For3D") ? r3d : strstr(name, "Screen") ? screen : 0;
             if (v) e[4] = (uint8_t)v, e[5] = (uint8_t)(v >> 8), e[6] = (uint8_t)(v >> 16), e[7] = (uint8_t)(v >> 24), changed++;
         }
     }
@@ -163,7 +170,8 @@ static const char *write_overlay(int lines, uint32_t r3d, float lod) {
     snprintf(man, sizeof man, "%s/manifest.tsv", dir);
     uint64_t mn = 0;
     char *old = (char *)plat_file_read(man, &mn);
-    int fresh = old && strstr(old, ohex) && strstr(old, shex);   // written before from this same source
+    // written before from this same source and by this same patcher (the tag: 2 players' own lines, 28/11/2026)
+    int fresh = old && strstr(old, ohex) && strstr(old, shex) && strstr(old, PATCHER);
     free(old);
     if (fresh) {   // the log still names the mode and the overlay used
         free(z);
@@ -181,8 +189,8 @@ static const char *write_overlay(int lines, uint32_t r3d, float lod) {
     int changed = 0;
     if (at && mlen > 16 && !memcmp(s + at, "YB", 2)) {
         uint32_t keys_off = u32(s + at + 4), root = u32(s + at + 12);
-        uint32_t f3d = r3d ? r3d : lines_3d(lines);
-        changed = patch_dict(s + at, mlen, keys_off, root, "", f3d, (uint32_t)(lines > 0 ? lines : 0), lod, 0);
+        uint32_t f3d = r3d ? r3d : lines_3d(lines), div = r3d ? r3d : (uint32_t)(lines > 0 ? lines : 0);
+        changed = patch_dict(s + at, mlen, keys_off, root, "", f3d, div, (uint32_t)(lines > 0 ? lines : 0), lod, 0);
     }
     if (!changed) { free(s); rt_log("resolution: no resolution fields in %s", MEMBER); return NULL; }
     size_t cap = ZSTD_compressBound(got);
@@ -197,7 +205,7 @@ static const char *write_overlay(int lines, uint32_t r3d, float lod) {
     char nhex[65], line[512];
     sha256(out, on, nsha);
     hex(nsha, nhex);
-    snprintf(line, sizeof line, "# from %s\n%s\t%zu\t%s\t%s\n", shex, archive, on, nhex, ohex);
+    snprintf(line, sizeof line, "# from %s %s\n%s\t%zu\t%s\t%s\n", shex, PATCHER, archive, on, nhex, ohex);
     int ok = plat_file_write_atomic(path, out, on) && plat_file_write_atomic(man, line, strlen(line));
     free(out);
     if (!ok) { rt_log("resolution: cannot write %s", dir); return NULL; }

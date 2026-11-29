@@ -431,6 +431,7 @@ int cap_replay_main(int argc, char **argv) {
                           (unsigned long long)type_n[t]);
     printf("replay: %s: time by record:%s\n", tag, times);
     vk_usnap_summary();   // the uniform snapshot's per-submission costs, which a run logs every 3600 submissions
+    vk_tex_dup_log();     // MKW_TEX_DUP: the replay ends without shutting the device down
     {   // MKW_LOCK_PROF=1: the lock waits of the whole replay (a run logs them every 1200 submissions, vk_sync.c)
         char lb[1024];
         if (plat_lock_report(0, lb, sizeof lb)) printf("replay: %s: lock waits (MKW_LOCK_PROF):%s\n", tag, lb);

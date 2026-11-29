@@ -381,7 +381,11 @@ static void present_image(const tex_t *t, const int crop[4], uint64_t at_ns, uin
     vk_spec_frame(frame);
     vk_exec_present_note(frame);   // before vk_exec_frame_log, which resets the frame's draw counts
     vk_tmp_present(frame);         // the temporal upscalers' frame boundary (vk_temporal.c)
-    if (t) vk_tmp_present_size(t->d.width, t->d.height);
+    // the picture's size is the crop's: 1.8.0's output texture holds 1/0.65 of the lines (patches.c output_size) and
+    // the present shows only the crop, so the texture's size retargeted DLSS into 5908x3324 for a 3840x2160 picture
+    // (2.4 times its pixels, MKW_RESOLUTION 2160 on a 3200x1800 window, 29/11/2026)
+    if (t && crop && crop[2] > 0 && crop[3] > 0) vk_tmp_present_size((uint32_t)crop[2], (uint32_t)crop[3]);
+    else if (t) vk_tmp_present_size(t->d.width, t->d.height);
     vk_rfx_submitted(frame);       // Reflex: the frame's work is recorded (vk_reflex_frame.c)
     vk_exec_frame_log(t, frame);
     vk_mem_census(frame);
@@ -493,12 +497,15 @@ static uint64_t submit_sync(const uint64_t *handles, int n) {
 }
 
 // The replay reached a held submission: its handles come when the other queue's submit that its waits need does
-// (nvn_qorder.c). After MKW_QUEUE_HOLD_MS (3: Hookshot's first) without them the front end lets it go as it stands.
-// Replay thread, rl not held.
+// (nvn_qorder.c). After MKW_QUEUE_HOLD_MS (50) without them the front end lets it go as it stands, its waits broken.
+// 3 (Hookshot's first) was too short once the replay got faster: on a 6-core Zen 4 (12 threads, RX 7600) in a 3-player
+// race it let go 760-1760 waits per 1,500 submits (none on v0.1.18), and the views drew with each other's distance fog,
+// the sky and the far scenery flickering; at 30 and 100 none were let go, the longest wait was 32 ms and the speed the
+// same. Replay thread, rl not held.
 static uint64_t hd_items, hd_waited, hd_forced, hd_ns, hd_max_ns, hd_presents, hd_drains;
 static void held_wait(Held *h) {
     static int hold_ms = -1;
-    if (hold_ms < 0) hold_ms = cfg_get("MKW_QUEUE_HOLD_MS") ? atoi(cfg_get("MKW_QUEUE_HOLD_MS")) : 3;
+    if (hold_ms < 0) hold_ms = cfg_get("MKW_QUEUE_HOLD_MS") ? atoi(cfg_get("MKW_QUEUE_HOLD_MS")) : 50;
     plat_mutex_lock(&rl);
     uint64_t t0 = kern_now_ns(), d = 0;
     hd_items++;

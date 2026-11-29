@@ -43,6 +43,7 @@ _Static_assert(sizeof(nvn_mapping_t) == 0x28, "NVNmappingRequest stride");
 
 const pool_t *nvn_pool_find(uint64_t addr, uint64_t len);  // GPU-visible pool holding [addr, addr+len], NULL if none
 uint64_t nvn_new_serial(void);                             // next tex_t / prog_t serial, from 1
+size_t nvn_cmd_census(char *out, size_t cap);               // MKW_PRIV_LOG: recording copies, zombies and pins held
 void nvn_copy_explain(const void *addr);                   // MKW_COPY_CHECK: before a "corrupt command record" fatal
 uint64_t nvn_fence_last(void);                             // fence value of the newest submit (0 before the first)
 void nvn_present_fence_note(void);                         // a present: notes the newest fence (SyncWait census)
@@ -98,7 +99,7 @@ void nvn_event_cpu_signal(volatile uint32_t *val);   // nvnEventSignal: nvn_qord
 int nvn_qorder_submit(const void *queue, const uint64_t *handles, int n, void **fe);
 void nvn_qorder_attach(void *fe, void *slot);
 void nvn_qorder_views(int views);   // replay: shadow-map runs, MKW_QUEUE_WAITS=auto
-uint8_t *nvn_stream_alloc(size_t n);                        // nvn_api_cmd.c: room for n bytes of ops, written there,
+uint8_t *nvn_stream_alloc(size_t n);                        // nvn_cmd_copies.c: room for n bytes of ops, written there,
 uint64_t nvn_stream_commit(uint8_t *ops, size_t n);         // then a replay-only recording of them
 typedef struct { uint64_t type, addr; } p_report_counter;  // OP_REPORT_COUNTER: NVNcounterType, NVNcounterData address
 typedef struct { uint64_t type; } p_reset_counter;         // OP_RESET_COUNTER

@@ -14,6 +14,7 @@ Each folder holds the tests of one part of the repo, with the C sources they bui
 | [build/](build/README.md) | The Windows dependency setup (`tools/build/windeps.py`): a package member never writes outside its deps folder |
 | [github/](github/README.md) | The issue moderation bot |
 | [run/](run/README.md) | The game-run tools (`tools/run`): `run.py` against a fake `mkw`, and the A/B verdict |
+| [git/](git/README.md) | The pre-commit hook's refusal of rewritten shared helpers (`tools/git/shared_helpers.py`) |
 | [docs/](docs/README.md) | The pre-commit hook's own checks reading UTF-8 on a legacy code page |
 
 Usage: `uv run pytest tests` (one worker per core through pytest-xdist; `-n 0` runs them in series)

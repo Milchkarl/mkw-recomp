@@ -156,10 +156,11 @@ def main() -> int:
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args()
     if args.check:
-        for p in stale():
+        langs = [p.removeprefix("docs/i18n/README.").removesuffix(".md") for p in stale()]
+        if langs:
             print(
-                f"note: {p} was translated from an older README.md: update docs/i18n/<lang>.body.md and run "
-                "tools/docs/i18n_readme.py"
+                f"note: README translations older than README.md ({', '.join(langs)}): update "
+                "docs/i18n/<lang>.body.md and run tools/docs/i18n_readme.py"
             )
         return 0
     for code, _, rtl in LANGS:

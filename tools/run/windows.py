@@ -15,6 +15,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runner"))
+import paths  # noqa: E402  # build/run, or MKW_RUN_DIR
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -70,7 +73,7 @@ def main() -> int:
                     msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
             except OSError as error:
                 parser.error(f"Cannot acquire the game's profile lock ({lock}): {error}")
-    out = Path("build/run").resolve()
+    out = paths.run_dir()
     out.mkdir(parents=True, exist_ok=True)
     log_path = out / f"{args.name}.log"
     manifest_path = out / f"{args.name}.json"

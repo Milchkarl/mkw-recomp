@@ -2043,6 +2043,8 @@ static bool open_window(void) {
         return false;
     }
     // Apart from the video: without controllers the start screen still opens, for the mouse and the keyboard
+    // the haptic subsystem first, or SDL never lists a DirectInput wheel's force feedback in this process (input.c)
+    if (cfg_bool("MKW_WHEEL") && cfg_bool("MKW_WHEEL_FFB_ON")) SDL_InitSubSystem(SDL_INIT_HAPTIC);
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) rt_log("launcher: SDL gamepad init failed: %s", SDL_GetError());
     float ds = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (!(ds > 0)) ds = 1;
@@ -2061,6 +2063,7 @@ static bool open_window(void) {
     }
     L.win = SDL_CreateWindow("Mario Kart World", w, h, f);
     if (L.win) app_icon_set(L.win);
+    settings_hdr_window(L.win);   // the Screen tab's HDR rows ask this window's display
     L.ren = L.win ? SDL_CreateRenderer(L.win, nullptr) : nullptr;
     if (!L.ren) {
         snprintf(L.no_window, sizeof L.no_window, "The start screen's window cannot open (%.200s), and the game files are "
@@ -2143,6 +2146,7 @@ static int last_run_fatal(void) {
 
 // View / Select (Minus) held on any gamepad in the first 400 ms: the player asks for the start screen.
 static int start_screen_asked(void) {
+    if (cfg_bool("MKW_WHEEL") && cfg_bool("MKW_WHEEL_FFB_ON")) SDL_InitSubSystem(SDL_INIT_HAPTIC);   // first: input.c
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) return 0;
     int asked = 0;
     for (int t = 0; t < 8 && !asked; t++) {
@@ -2395,6 +2399,7 @@ extern "C" int launcher_run(void) {
     for (SDL_Gamepad *&g : L.pad_open)
         if (g) SDL_CloseGamepad(g), g = nullptr;
     SDL_DestroyRenderer(L.ren);
+    settings_hdr_window(nullptr);
     SDL_DestroyWindow(L.win);
     SDL_Quit();
     if (L.directory_restart) plat_reexec();

@@ -21,6 +21,8 @@ fi
 tools/git/shebangs.sh
 # A setting read with cfg_value/int/double/bool needs its row in runtime/core/base/cfg.c, or the game stops when it runs.
 uv run --quiet tools/git/cfg_rows.py
+# A tool that rewrites a shared helper (gh api, a file's hash, frames.tsv, build/run) instead of using it (AGENTS.md).
+uv run --quiet tools/git/shared_helpers.py
 # The launcher's tests build probes from its sources with SDL stubbed by name: a call they do not stub fails only in CI.
 if git diff --cached --name-only | grep -qE '^(runtime/ui/launcher|tests/launcher)/'; then
     uv run --quiet pytest -q tests/launcher

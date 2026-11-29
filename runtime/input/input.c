@@ -21,6 +21,7 @@
 #include "input_script.h"
 #include "input_wsys.h"
 #include "switch2.h"
+#include "wheel.h"
 #include "nvn_api.h"
 #include "plugin.h"
 #include "renhdrum_host.h"
@@ -451,6 +452,11 @@ static void start(void) {
     if (e && !strcmp(e, "none")) { state = -1; rt_log("input: disabled (MKW_INPUT=none)"); return; }
     input_wheel_hint();
     steam_reveal();
+    // Before the gamepads: SDL adds a DirectInput wheel's force feedback to its haptic list only while the joystick
+    // scan runs with the haptic subsystem already up (SDL_dinputhaptic.c skips game controllers when it starts after
+    // the joysticks), so a haptic subsystem started later finds no wheel to drive (wheel_ffb.c, a T248, 28/11/2026)
+    if (cfg_bool("MKW_WHEEL") && cfg_bool("MKW_WHEEL_FFB_ON") && !SDL_InitSubSystem(SDL_INIT_HAPTIC))
+        rt_log("input: SDL haptic init failed (%s): no wheel force feedback", SDL_GetError());
     if (!SDL_Init(SDL_INIT_GAMEPAD)) { state = -1; rt_log("input: SDL gamepad init failed (%s), keyboard only", SDL_GetError()); }
     else state = 1;
     if (state == 1) {
@@ -459,6 +465,7 @@ static void start(void) {
         renhdrum_start();  // HD Rumble and DualSense haptics for player 1's gamepad (MKW_RENHDRUM), before it is opened
         scan_pads();
         input_power_start();   // its own thread: the low battery notice
+        wheel_ffb_start();     // its own thread: a racing wheel's force feedback, idle without one
         if (!pad) rt_log("input: no gamepad (keyboard only until one is connected)");
     }
     if (state == -1) state = 2;   // keyboard only
@@ -499,13 +506,31 @@ static void gamepad_physical(SDL_Gamepad *g, uint8_t pd[PAD_COUNT]) {
     pd[PAD_ZR] = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > TRIGGER_ON;
 }
 
-// A gamepad's buttons (Switch bits after the layout and the MKW_BIND_* lines) and sticks.
-static void gamepad_read(SDL_Gamepad *g, int layout, uint64_t *b, int32_t sl[2], int32_t sr[2]) {
+// A gamepad's buttons (Switch bits after the layout and the MKW_BIND_* lines) and sticks. A racing wheel (wheel.h) then
+// steers with its angle and adds its pedals, clutch and paddles; player is the one it plays for (-1: the host UI's read,
+// which leaves the wheel's state alone).
+static void gamepad_read(SDL_Gamepad *g, int player, int layout, uint64_t *b, int32_t sl[2], int32_t sr[2]) {
     uint8_t pd[PAD_COUNT] = {0};
     gamepad_physical(g, pd);
+    int wheel = wheel_is(g);
+    if (wheel)   // a paddle the calibration took does only its own action, not what the by-position mapping made it
+        for (int p = PAD_SOUTH; p < PAD_ZL; p++)
+            if (pd[p] && wheel_claims_button(g, pad_sdl[p])) pd[p] = 0;
     *b |= input_map_pad_buttons(pd, layout);
     stick(SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX), SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY), dead_zone_for(g, 0), sl);
     stick(SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTX), SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTY), dead_zone_for(g, 1), sr);
+    if (wheel) wheel_read(g, player, b, sl);
+}
+
+int input_wheel_locked(void (*fn)(SDL_Gamepad *g, int player, void *ctx), void *ctx) {
+    int done = 0;
+    plat_mutex_lock(&lock);
+    for (int p = 0; state == 1 && p < INPUT_MAX_PLAYERS && !done; p++) {
+        SDL_Gamepad *g = p ? extra[p] : pad;
+        if (g && SDL_GamepadConnected(g) && wheel_is(g)) fn(g, p, ctx), done = 1;
+    }
+    plat_mutex_unlock(&lock);
+    return done;
 }
 
 // Under lock, state 1: player 1's gamepad inputs by position; 0 without a connected gamepad.
@@ -520,7 +545,7 @@ static int pad_physical(uint8_t pd[PAD_COUNT]) {
 static int pad_read(uint64_t *b, int32_t sl[2], int32_t sr[2]) {
     pads_update();
     if (!pad || !SDL_GamepadConnected(pad)) return 0;
-    gamepad_read(pad, pad_layout_get(), b, sl, sr);
+    gamepad_read(pad, 0, pad_layout_get(), b, sl, sr);
     return 1;
 }
 
@@ -620,6 +645,12 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
     // A plugin's filter first (MkwPluginApi.input_filter): what it takes reaches neither the shortcut below nor the game
     plugins_input_filter(0, &b, st, &guide);
     int toggle = input_menu_gate(&combo_held, menu_is_open(), &b, st, guide);
+    // A press of the touchpad (DualShock 4, DualSense) opens or closes the menu too, whatever MKW_MENU_SHORTCUT says:
+    // the game has no touchpad (MKW-THWOMP caa4e748, MIT)
+    static int touch_held;
+    int touch = state == 1 && pad && SDL_GamepadConnected(pad) && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_TOUCHPAD);
+    if (touch && !touch_held) toggle = 1;
+    touch_held = touch;
     static int overlay_held;   // L3+R3 step the performance overlay (F10)
     int overlay = input_overlay_gate(&overlay_held, &b);
     sl[0] = st[0], sl[1] = st[1], sr[0] = st[2], sr[1] = st[3];
@@ -701,7 +732,7 @@ void input_poll_ui(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int
     if (p2_cfg && atoi(p2_cfg) > 0 && extra[1] && SDL_GamepadConnected(extra[1])) {
         uint64_t b2 = 0;
         int32_t sl2[2] = {0, 0}, sr2[2] = {0, 0};
-        gamepad_read(extra[1], input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), extra_east_a[1]), &b2, sl2, sr2);
+        gamepad_read(extra[1], -1, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), extra_east_a[1]), &b2, sl2, sr2);
         *buttons |= b2;
         pick(lx, ly, sl2[0], sl2[1]);
         pick(rx, ry, sr2[0], sr2[1]);
@@ -731,7 +762,7 @@ void input_poll_player(int player, uint64_t *buttons, int32_t *lx, int32_t *ly, 
         pads_update();
         SDL_Gamepad *g = extra[player];
         if (g && SDL_GamepadConnected(g))
-            gamepad_read(g, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), extra_east_a[player]), &b, sl, sr);
+            gamepad_read(g, player, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), extra_east_a[player]), &b, sl, sr);
     }
     plat_mutex_unlock(&lock);
     script_apply(&b, sl, sr, player);
@@ -866,6 +897,7 @@ int input_rumble(int player, uint16_t low, uint16_t high, uint32_t ms) {
     plat_mutex_lock(&lock);
     SDL_Gamepad *g = player <= 0 ? pad : player < INPUT_MAX_PLAYERS ? extra[player] : NULL;
     int rumble = player <= 0 ? pad_rumble : player < INPUT_MAX_PLAYERS && extra_rumble[player];
+    if (rumble && wheel_owns_rumble(player < 0 ? 0 : player)) rumble = 0;   // the wheel's force feedback plays it (wheel_vibration)
     if (state == 1 && g && rumble) {
         ok = SDL_RumbleGamepad(g, low, high, ms);
         if (triggers) SDL_RumbleGamepadTriggers(g, high, high, ms);   // unsupported pads return false: ignored

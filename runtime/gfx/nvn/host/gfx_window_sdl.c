@@ -382,10 +382,13 @@ void wsys_client_size(int *w, int *h) {
     if (g_win) SDL_GetWindowSizeInPixels(g_win, w, h);
 }
 
-int wsys_hdr(float *sdr_white, float *headroom) {
+int wsys_hdr(float *sdr_white, float *headroom) { return wsys_hdr_of(g_win, sdr_white, headroom); }
+
+int wsys_hdr_of(void *window, float *sdr_white, float *headroom) {
     *sdr_white = *headroom = 0;
-    if (!g_win) return -1;
-    SDL_PropertiesID p = SDL_GetWindowProperties(g_win);
+    SDL_Window *win = window;
+    if (!win) return -1;
+    SDL_PropertiesID p = SDL_GetWindowProperties(win);
     if (!p || !SDL_HasProperty(p, SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN)) return -1;
     // SDL's X11 driver sets the property but never to true (it cannot know). Inside gamescope (its Xwayland: Steam
     // Deck's game mode) that is unknown, so the surface's formats decide (gfx_hdr.c: HDR10 only with its HDR on); hdr5,

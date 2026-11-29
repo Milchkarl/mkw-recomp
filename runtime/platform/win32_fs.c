@@ -183,7 +183,9 @@ int plat_file_list(const char *dir, const char *ext, int (*cb)(const char *name,
     swprintf(pat, WPATH + 64, L"%ls\\*%ls", wd, we);
     WIN32_FIND_DATAW fd;
     HANDLE h = FindFirstFileW(pat, &fd);
-    if (h == INVALID_HANDLE_VALUE) return 0;
+    // No name matching is a directory listed and empty (1, as on Linux), not one that cannot be listed: vk_texpre.c's
+    // start pass takes 0 as "the cache's size is not known" and leaves its cap unenforced, on every first launch.
+    if (h == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_FILE_NOT_FOUND;
     do {
         char name[1024];
         if (!WideCharToMultiByte(CP_UTF8, 0, fd.cFileName, -1, name, sizeof name, NULL, NULL)) continue;

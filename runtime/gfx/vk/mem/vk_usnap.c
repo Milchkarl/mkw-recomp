@@ -20,10 +20,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "prof.h"
 #include "host.h"
 #include "nvn_api.h"
 #include "vk.h"
 #include "platform/platform.h"
+#include "tex.h"
 #include "vk_usnap_int.h"
 
 #define ARENA_MIN (4u << 20)
@@ -255,6 +257,175 @@ static void cmp_note(uint64_t lo, uint64_t n, const uint8_t *took) {
                         (unsigned long long)n, (unsigned long long)diff);
 }
 
+// The merge, the pool lookups and the copy split over the texture workers (tex_par_for): on build/cap/race2pl a big
+// 2-player submission collects ~15,500 ranges into ~2,100 regions, and merging and resolving them took 1.04 ms and the
+// copy 0.37 on the replay thread before its first part could go to the GPU (lg1, 28/11/2026; the GPU waited 3.3 ms
+// from the start of the submission's replay). The sorted ranges are cut where no range overlaps the cut, so each slice
+// merges alone; offsets are summed in slice order after, so the regions are the serial merge's.
+#define SLICES 16
+#define SLICE_MIN 1024   // ranges a slice takes at least
+typedef struct { int from, to, n, cap; Reg *reg; uint64_t bytes, refused, inflight, base; } Slice;
+static Slice SL[SLICES];
+
+static void merge_slice(void *ctx, uint32_t k) {
+    (void)ctx;
+    Slice *s = &SL[k];
+    s->n = 0, s->bytes = s->refused = s->inflight = 0;
+    for (int i = s->from; i < s->to;) {
+        uint64_t lo = U.col.r[i].lo, hi = U.col.r[i].hi;
+        for (i++; i < s->to && U.col.r[i].lo <= hi; i++)
+            if (U.col.r[i].hi > hi) hi = U.col.r[i].hi;
+        VkMemSpan sp;
+        if (!vk_mem_resolve(lo, hi - lo, &sp) || sp.alloc || !sp.pool || sp.avail < hi - lo ||
+            (sp.cls != VK_MCLS_HOST_CACHED && sp.cls != VK_MCLS_HOST_UNC)) {
+            s->refused++;
+            continue;
+        }
+        if (wr_hits(lo, hi)) {
+            s->inflight++;
+            continue;
+        }
+        if (s->n == s->cap) s->reg = grow(s->reg, &s->cap, sizeof *s->reg);
+        s->reg[s->n++] = (Reg){lo, hi, s->bytes, UINT64_MAX};
+        s->bytes += (hi - lo + ALIGN - 1) & ~(uint64_t)(ALIGN - 1);
+    }
+}
+
+static void copy_slice(void *ctx, uint32_t k) {   // ctx: the arena's map; the slice's regions in U.reg from its base
+    uint8_t *map = ctx;
+    for (int i = (int)SL[k].base; i < (int)SL[k].base + SL[k].n; i++)
+        mem_copy_out(map + U.reg[i].off, U.reg[i].lo, U.reg[i].hi - U.reg[i].lo);
+}
+
+// Slices of U.col (sorted): cut only before a range that starts above every earlier range's end.
+static int slice_cut(void) {
+    static int par = -1;   // MKW_USNAP_PAR (default 1; 0: on the replay thread alone, as before, to measure)
+    if (par < 0) par = rt_knob("USNAP_PAR", "1");
+    int n = U.col.n, want = RT_KNOB_ON(par) ? tex_par_threads() * 2 : 1;
+    if (want > SLICES) want = SLICES;
+    if (want > n / SLICE_MIN) want = n / SLICE_MIN;
+    if (want < 1) want = 1;
+    int ns = 0, from = 0;
+    uint64_t top = 0;
+    for (int i = 0; i < n && ns < want - 1; i++) {
+        if (i - from >= n / want && U.col.r[i].lo >= top) SL[ns].from = from, SL[ns].to = i, ns++, from = i;
+        if (U.col.r[i].hi > top) top = U.col.r[i].hi;
+    }
+    SL[ns].from = from, SL[ns].to = n, ns++;
+    return ns;
+}
+
+// ---- two batches (MKW_USNAP_SPLIT, default 1; 0: the whole snapshot before anything is recorded, to measure)
+// The GPU gets nothing of a submission until the snapshot is made (1.1 ms of a big 2-player race submission after the
+// split merge above, ab-first): first the ranges of its first HEAD_DRAWS draws (the serial head records ~270 before
+// the chunks, vk_exec_par.c) into an arena of their own, so the head and its first part go at once; the whole
+// snapshot meanwhile on the "vk usnap" thread. They meet (p2_join, replay thread) before the chunks are handed out,
+// or earlier when the head binds a range the first batch lacks. GPU writes noted meanwhile go to both: the first batch
+// at once, the whole one at the join.
+#define HEAD_DRAWS 320
+static PlatMutex drop_lock;   // (defined with the drops below)
+static struct { Reg *reg; int nreg, creg; Arena *arena; RngVec col; } H;
+static struct {
+    PlatMutex lock;
+    PlatCond cv;
+    int started, state, ok;   // state: 0 idle, 1 asked, 2 done
+    const uint64_t *handles;
+    int n;
+    uint64_t fence;
+} P2 = {.lock = PLAT_MUTEX_INIT};
+typedef struct { uint64_t addr, n, pos; } Pend;
+static Pend *pend;
+static int npend, cpend;
+static int split_now;   // this submission's whole snapshot is coming (replay thread; drops under drop_lock)
+static void drop_apply(uint64_t addr, uint64_t n, uint64_t pos);
+static int snap_full(const uint64_t *handles, int n, uint64_t fence, UsnapTake *take);
+
+static int is_draw(uint32_t op) { return op == OP_DRAW || op == OP_DRAW_IDX || op == OP_DRAW_IDX_IND || op == OP_DRAW_MESH; }
+
+// usnap_collect up to *left draws (decremented); *left > 0 after: the ops ended first
+static void collect_upto(RngVec *v, const op_hdr *h, int depth, int *left) {
+    for (; *left > 0;) {
+        if (h->size < sizeof *h || (h->size & 7) || h->op >= OP_COUNT_)
+            rt_fatal("vk_usnap: corrupt command record at %p: op %u size %u", (const void *)h, h->op, h->size);
+        const void *a = nvn_op_payload(h);
+        if (h->op == OP_END) return;
+        if (h->op == OP_JUMP) {
+            h = (const op_hdr *)(uintptr_t)((const p_jump *)a)->target;
+            continue;
+        }
+        if (h->op == OP_CALL && depth < CALL_DEPTH) collect_upto(v, nvn_op_first(((const p_jump *)a)->target), depth + 1, left);
+        if (h->op == OP_BIND_UBO) {
+            const p_bind_buf *b = a;
+            if (b->addr && b->size) {
+                if (v->n == v->cap) v->r = grow(v->r, &v->cap, sizeof *v->r);
+                uint64_t m = b->size < MAX_RANGE ? b->size : MAX_RANGE;
+                v->r[v->n++] = (Rng){b->addr & ~(uint64_t)(ALIGN - 1), b->addr + m};
+            }
+        }
+        if (is_draw(h->op)) --*left;
+        h = nvn_op_next(h);
+    }
+}
+
+static void p2_main(void *arg) {
+    (void)arg;
+    plat_mutex_lock(&P2.lock);
+    for (;;) {
+        while (P2.state != 1) plat_cond_wait(&P2.cv, &P2.lock);
+        plat_mutex_unlock(&P2.lock);
+        int ok = snap_full(P2.handles, P2.n, P2.fence, NULL);
+        plat_mutex_lock(&P2.lock);
+        P2.ok = ok;
+        __atomic_store_n(&P2.state, 2, __ATOMIC_RELEASE);
+        plat_cond_broadcast(&P2.cv);
+    }
+}
+
+static void p2_join(void) {   // replay thread
+    if (!split_now) return;
+    plat_mutex_lock(&P2.lock);
+    while (P2.state == 1) plat_cond_wait(&P2.cv, &P2.lock);
+    P2.state = 0;
+    int ok = P2.ok;
+    plat_mutex_unlock(&P2.lock);
+    plat_mutex_lock(&drop_lock);
+    split_now = 0;
+    if (!ok) U.nreg = 0;
+    for (int i = 0; i < npend; i++) drop_apply(pend[i].addr, pend[i].n, pend[i].pos);
+    npend = 0;
+    plat_mutex_unlock(&drop_lock);
+    simtrace("u4", U.fence, (uint64_t)U.nreg, 0);   // MKW_SIMTRACE: the whole snapshot joined
+}
+
+// The first batch (H): the ranges of the first HEAD_DRAWS draws. 0: the submission ends before them (no split).
+static int snap_head(const uint64_t *handles, int n) {
+    int left = HEAD_DRAWS;
+    H.col.n = 0;
+    for (int i = 0; i < n && left > 0; i++)
+        if (handles[i]) collect_upto(&H.col, nvn_op_first(handles[i]), 0, &left);
+    if (left > 0) return 0;
+    usnap_sort(&H.col);
+    wr_prune();
+    H.nreg = 0;
+    uint64_t total = 0;
+    for (int i = 0; i < H.col.n;) {
+        uint64_t lo = H.col.r[i].lo, hi = H.col.r[i].hi;
+        for (i++; i < H.col.n && H.col.r[i].lo <= hi; i++)
+            if (H.col.r[i].hi > hi) hi = H.col.r[i].hi;
+        VkMemSpan sp;
+        if (!vk_mem_resolve(lo, hi - lo, &sp) || sp.alloc || !sp.pool || sp.avail < hi - lo ||
+            (sp.cls != VK_MCLS_HOST_CACHED && sp.cls != VK_MCLS_HOST_UNC) || wr_hits(lo, hi))
+            continue;
+        if (H.nreg == H.creg) H.reg = grow(H.reg, &H.creg, sizeof *H.reg);
+        H.reg[H.nreg++] = (Reg){lo, hi, total, UINT64_MAX};
+        total += (hi - lo + ALIGN - 1) & ~(uint64_t)(ALIGN - 1);
+    }
+    if (!H.nreg || !(H.arena = arena_get(total))) return 0;
+    for (int i = 0; i < H.nreg; i++) mem_copy_out(H.arena->map + H.reg[i].off, H.reg[i].lo, H.reg[i].hi - H.reg[i].lo);
+    vmaFlushAllocation(vk_ctx()->vma, H.arena->alloc, 0, total);
+    return 1;
+}
+
 void vk_usnap_begin(const uint64_t *handles, int n, uint64_t fence) {
     if (!U.mode) U.mode = rt_knob("UBO_SNAPSHOT", "1") + 1;   // stored +1: 0 is "not read yet"
     U.on = 0, U.fence = fence, U.gen++;
@@ -265,37 +436,54 @@ void vk_usnap_begin(const uint64_t *handles, int n, uint64_t fence) {
         U.off_subs++;
         return;
     }
+    static int split = -1;
+    if (split < 0) split = rt_knob("USNAP_SPLIT", "1");
+    if (RT_KNOB_ON(split) && !take && !(vk_spec_mode() || vk_spec_census_on() || vk_usnap_host_wanted) &&
+        snap_head(handles, n)) {
+        if (!P2.started) {
+            plat_cond_init(&P2.cv);
+            if (!plat_thread_spawn(p2_main, NULL, "vk usnap", 0)) rt_fatal("vk: cannot start the uniform snapshot thread");
+            P2.started = 1;
+        }
+        U.nreg = 0, split_now = 1, U.on = 1, U.host_on = 0;
+        simtrace("ub", fence, 1, 0);   // MKW_SIMTRACE: the first batch is made (b 1)
+        plat_mutex_lock(&P2.lock);
+        P2.handles = handles, P2.n = n, P2.fence = fence, P2.state = 1;
+        plat_cond_broadcast(&P2.cv);
+        plat_mutex_unlock(&P2.lock);
+        return;
+    }
+    U.on = snap_full(handles, n, fence, take);
+}
+
+// The whole snapshot into U (the replay thread, or "vk usnap" while the head records from H). 1: made.
+static int snap_full(const uint64_t *handles, int n, uint64_t fence, UsnapTake *take) {
     uint64_t t0 = kern_now_ns();
     U.col.n = 0;
     for (int i = 0; i < n; i++)
         if (handles[i]) usnap_collect(&U.col, nvn_op_first(handles[i]), 0);
+    simtrace("u1", fence, (uint64_t)U.col.n, 0);   // MKW_SIMTRACE: the submission's uniform ranges collected
     usnap_sort(&U.col);
     wr_prune();
+    simtrace("u2", fence, 0, 0);   // sorted
     // merge, keeping only what lies wholly in one imported pool and no GPU write in flight touches
+    int ns = slice_cut();
+    if (ns > 1) tex_par_for((uint32_t)ns, merge_slice, NULL);
+    else merge_slice(NULL, 0);
     U.nreg = 0;
     uint64_t total = 0;
-    for (int i = 0; i < U.col.n;) {
-        uint64_t lo = U.col.r[i].lo, hi = U.col.r[i].hi;
-        for (i++; i < U.col.n && U.col.r[i].lo <= hi; i++)
-            if (U.col.r[i].hi > hi) hi = U.col.r[i].hi;
-        VkMemSpan sp;
-        if (!vk_mem_resolve(lo, hi - lo, &sp) || sp.alloc || !sp.pool || sp.avail < hi - lo ||
-            (sp.cls != VK_MCLS_HOST_CACHED && sp.cls != VK_MCLS_HOST_UNC)) {
-            U.refused++;
-            continue;
-        }
-        if (wr_hits(lo, hi)) {
-            U.inflight++;
-            continue;
-        }
-        if (U.nreg == U.creg) U.reg = grow(U.reg, &U.creg, sizeof *U.reg);
-        U.reg[U.nreg++] = (Reg){lo, hi, total, UINT64_MAX};
-        total += (hi - lo + ALIGN - 1) & ~(uint64_t)(ALIGN - 1);
+    for (int k = 0; k < ns; k++) {
+        Slice *s = &SL[k];
+        while (U.nreg + s->n > U.creg) U.reg = grow(U.reg, &U.creg, sizeof *U.reg);
+        s->base = (uint64_t)U.nreg;
+        for (int i = 0; i < s->n; i++) U.reg[U.nreg + i] = s->reg[i], U.reg[U.nreg + i].off += total;
+        U.nreg += s->n, total += s->bytes, U.refused += s->refused, U.inflight += s->inflight;
     }
     uint64_t t_walk = kern_now_ns() - t0;
+    simtrace("u3", fence, (uint64_t)U.nreg, total);   // merged and resolved
     if (!U.nreg || !(U.arena = arena_get(total))) {
         usnap_take_free(take);
-        return;
+        return 0;
     }
     // The arena is write-combined (sequential write, device-local through the BAR): reading it back cost ~20 us a
     // draw for the constant words vk_spec.c looks at (01/11/2026, race at 95 ms a frame). The readers get a cached copy.
@@ -310,7 +498,11 @@ void vk_usnap_begin(const uint64_t *handles, int n, uint64_t fence) {
         U.chost = total * 2;
         if (!(U.host = malloc(U.chost))) rt_fatal("vk_usnap: out of memory");
     }
-    for (int i = 0; i < U.nreg; i++) {
+    if (!take && !U.host_on) {   // the bytes straight from guest memory: by slices, as merged
+        if (ns > 1) tex_par_for((uint32_t)ns, copy_slice, U.arena->map);
+        else copy_slice(U.arena->map, 0);
+    }
+    for (int i = 0; (take || U.host_on) && i < U.nreg; i++) {
         const void *src = (const void *)(uintptr_t)U.reg[i].lo;
         uint64_t n = U.reg[i].hi - U.reg[i].lo;
         const uint8_t *took = take ? usnap_take_bytes(take, U.reg[i].lo, U.reg[i].hi) : NULL;
@@ -329,28 +521,46 @@ void vk_usnap_begin(const uint64_t *handles, int n, uint64_t fence) {
     }
     usnap_take_free(take);
     vmaFlushAllocation(vk_ctx()->vma, U.arena->alloc, 0, total);   // a no-op on coherent memory
-    U.on = 1;
     U.subs++, U.regions += (uint64_t)U.nreg, U.bytes += total, U.copy_ns += kern_now_ns() - t0, U.walk_ns += t_walk;
+    return 1;
 }
 
 void vk_usnap_end(uint64_t fence) {
+    p2_join();
     if (U.arena) vk_completion_add(fence, arena_done, U.arena), U.arena = NULL;
+    if (H.arena) vk_completion_add(fence, arena_done, H.arena), H.arena = NULL;
+    H.nreg = 0;
     U.on = 0, U.gen++;
 }
 
-// First region whose end is above a.
-static int first_above(uint64_t a) {
-    int lo = 0, hi = U.nreg;
+void vk_usnap_join(void) { p2_join(); }
+
+// First region of reg[0..nreg) whose end is above a.
+static int first_in(const Reg *reg, int nreg, uint64_t a) {
+    int lo = 0, hi = nreg;
     while (lo < hi) {
         int m = (lo + hi) / 2;
-        if (U.reg[m].hi <= a) lo = m + 1;
+        if (reg[m].hi <= a) lo = m + 1;
         else hi = m;
     }
     return lo;
 }
+static int first_above(uint64_t a) { return first_in(U.reg, U.nreg, a); }
 
 int vk_usnap_find(uint64_t addr, uint64_t n, uint64_t align, VkDescriptorBufferInfo *out) {
     if (!U.on || !n) return 0;
+    if (split_now) {   // the head, on the replay thread: from the first batch until the whole snapshot is there
+        if (__atomic_load_n(&P2.state, __ATOMIC_ACQUIRE) != 2) {
+            int i = first_in(H.reg, H.nreg, addr);
+            const Reg *r = i < H.nreg ? &H.reg[i] : NULL;
+            if (r && r->drop_at > vk_exec_op_pos() && addr >= r->lo && addr + n <= r->hi && !((r->off + addr - r->lo) % align)) {
+                *out = (VkDescriptorBufferInfo){H.arena->buf, r->off + (addr - r->lo), n};
+                U.hits++;
+                return 1;
+            }
+        }
+        p2_join();
+    }
     // Consecutive bindings mostly fall in the region found last (2.5 % of the replay went to the search, rt-z6).
     static _Thread_local int last;   // per thread: MKW_REPLAY_PAR
     int i = last < U.nreg && addr >= U.reg[last].lo && addr < U.reg[last].hi ? last : first_above(addr);
@@ -370,6 +580,7 @@ int vk_usnap_find(uint64_t addr, uint64_t n, uint64_t align, VkDescriptorBufferI
 // (NULL without MKW_SPEC or MKW_CB_CENSUS: no such copy).
 const uint8_t *vk_usnap_peek(uint64_t addr, uint64_t n, uint64_t align) {
     if (!U.on || !n) return NULL;
+    p2_join();
     int i = first_above(addr);
     if (i >= U.nreg) return NULL;
     const Reg *r = &U.reg[i];
@@ -391,20 +602,32 @@ static void log_add(int **a, int *n, int *cap, int v) {
 }
 
 void vk_usnap_log(VkUsnapLog *l) { ulog = l; }
-int vk_usnap_regions(void) { return U.on ? U.nreg : 0; }
+int vk_usnap_regions(void) { return U.on ? (p2_join(), U.nreg) : 0; }
 uint64_t vk_usnap_drop_at(int region) { return __atomic_load_n(&U.reg[region].drop_at, __ATOMIC_ACQUIRE); }
 
-void vk_usnap_drop(uint64_t addr, uint64_t n) {
-    if (!U.mode || !n) return;
-    plat_mutex_lock(&drop_lock);
+// drop_lock held; U's lists are the replay's (not "vk usnap"'s)
+static void drop_apply(uint64_t addr, uint64_t n, uint64_t pos) {
     if (U.nwr == U.cwr) U.wr = grow(U.wr, &U.cwr, sizeof *U.wr);
     U.wr[U.nwr++] = (Wrote){addr, addr + n, U.fence};
-    uint64_t pos = vk_exec_op_pos();
     if (U.on)
         for (int i = first_above(addr); i < U.nreg && U.reg[i].lo < addr + n; i++) {
             if (U.reg[i].drop_at == UINT64_MAX) U.drops++;
             if (pos < U.reg[i].drop_at) __atomic_store_n(&U.reg[i].drop_at, pos, __ATOMIC_RELEASE), U.gen++, drops_here++;
         }
+}
+
+void vk_usnap_drop(uint64_t addr, uint64_t n) {
+    if (!U.mode || !n) return;
+    plat_mutex_lock(&drop_lock);
+    uint64_t pos = vk_exec_op_pos();
+    if (split_now) {   // "vk usnap" owns U.wr and U.reg until the join: the first batch now, the whole one at the join
+        if (npend == cpend) pend = grow(pend, &cpend, sizeof *pend);
+        pend[npend++] = (Pend){addr, n, pos};
+        for (int i = first_in(H.reg, H.nreg, addr); i < H.nreg && H.reg[i].lo < addr + n; i++)
+            if (pos < H.reg[i].drop_at) H.reg[i].drop_at = pos, U.gen++, drops_here++;
+    } else {
+        drop_apply(addr, n, pos);
+    }
     plat_mutex_unlock(&drop_lock);
 }
 

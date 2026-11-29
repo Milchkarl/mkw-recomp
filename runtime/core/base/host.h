@@ -298,6 +298,7 @@ void kern_host_left(void *thread);                         // back at depth 0 wi
 void kern_core_diag_frame(uint64_t frame, uint64_t interval_ns);   // perf_present, every present (also logs the
                                                            // asynchronous preemption counters)
 void kern_sched_report(uint64_t frame);                    // MKW_TRACE=sched: per-thread time split, on present
+void kern_prio_frame(uint64_t frame);                      // MKW_GUEST_PRIO, on present (kernel_diag.c)
 void kern_dump_threads(void);                              // ctl threads: each guest thread's wait and return addresses
 uint32_t kern_handle_new(int kind, void *obj);             // kind: KERN_TMEM (svc.c)
 void *kern_handle_get(uint32_t h, int kind);
@@ -384,6 +385,7 @@ int probe_discord(void);                                   // discord_probe.c: R
 int probe_dsu(void);                                       // dsu_probe.c: the DSU motion client against a fake server
 int probe_pads(void);                                      // pads_probe.c: players and their gamepads, traded (virtual gamepads)
 int probe_fps(void);                                       // fps_probe.c: the controller on synthetic frame times
+int probe_wheel(void);                                     // wheel_probe.c: the racing wheel's maths (wheel_math.h)
 int probe_merge(void);                                     // merge_probe.c: the shadow write-back's two implementations
 int probe_share(void);                                     // share_probe.c: guest pages the GPU shares
 int probe_spill(void);                                     // spill_probe.c: spilled pages back byte for byte

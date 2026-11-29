@@ -55,12 +55,13 @@ void rt_fatal(const char *fmt, ...) {
     rt_log_raw("\n", 1);
     va_end(ap);
     // whether the system was out of memory then: a fatal from a failed allocation reads the same otherwise
-    uint64_t res, prv;
+    uint64_t res, prv, com, com_lim;
     float used, total, proc;
     plat_process_memory(&res, &prv);
     plat_mem_info(&used, &total, &proc);
-    rt_log("FATAL: memory: process %.0f MiB resident, %.0f MiB private; system %.0f of %.0f MiB in use", res / 1048576.0,
-           prv / 1048576.0, used, total);
+    plat_commit_info(&com, &com_lim);
+    rt_log("FATAL: memory: process %.0f MiB resident, %.0f MiB private; system %.0f of %.0f MiB in use, commit %llu of "
+           "%llu MiB", res / 1048576.0, prv / 1048576.0, used, total, (unsigned long long)com, (unsigned long long)com_lim);
     fflush(stdout);
     fflush(stderr);
     _Exit(70);

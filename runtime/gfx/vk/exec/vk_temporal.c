@@ -58,6 +58,7 @@
 #include "vk_draw_internal.h"
 #include "vk_exec.h"
 #include "vk_rec.h"
+#include "wheel.h"
 #include "vk_temporal.h"
 #include "vk_seg.h"
 
@@ -72,6 +73,29 @@ int romfs_resolution_scene_permille(void);   // sdk/fs/romfs_res.c
 int vk_tmp_engine(void) {
     const char *v = cfg_value("MKW_TEMPORAL");
     return !strcmp(v, "dlss") ? VK_TMP_DLSS : !strcmp(v, "fsr3") ? VK_TMP_FSR3 : VK_TMP_OFF;
+}
+
+// The last upscaled frame's sizes, for the performance overlay: w | h << 16 | ow << 32 | oh << 48, its engine and when.
+static volatile uint64_t up_sizes, up_ns;
+static volatile int32_t up_engine;   // VK_TMP_* | the DLSS model (its letter's index + 1) << 8 | 1 << 16 when NVIDIA's default
+
+static void upscale_publish(int engine, int preset, uint32_t w, uint32_t h, uint32_t ow, uint32_t oh) {
+    uint64_t v = (uint64_t)(w & 0xffff) | (uint64_t)(h & 0xffff) << 16 | (uint64_t)(ow & 0xffff) << 32 |
+                 (uint64_t)(oh & 0xffff) << 48;
+    __atomic_store_n(&up_sizes, v, __ATOMIC_RELAXED);
+    __atomic_store_n(&up_engine, engine | (engine == VK_TMP_DLSS ? preset : 0) << 8, __ATOMIC_RELAXED);
+    __atomic_store_n(&up_ns, plat_now_ns(), __ATOMIC_RELEASE);
+}
+
+int vk_tmp_upscale_sizes(uint32_t *w, uint32_t *h, uint32_t *ow, uint32_t *oh, char *preset, int *dflt) {
+    uint64_t at = __atomic_load_n(&up_ns, __ATOMIC_ACQUIRE), v = __atomic_load_n(&up_sizes, __ATOMIC_RELAXED);
+    *w = (uint32_t)(v & 0xffff), *h = (uint32_t)(v >> 16 & 0xffff);
+    *ow = (uint32_t)(v >> 32 & 0xffff), *oh = (uint32_t)(v >> 48);
+    int e = __atomic_load_n(&up_engine, __ATOMIC_RELAXED), m = e >> 8 & 0xff;
+    *preset = m ? (char)('A' + m - 1) : 0;
+    if (dflt) *dflt = (e >> 16 & 1) != 0;
+    if (!at || plat_now_ns() - at > 500000000ull) return VK_TMP_OFF;   // menus, a pause: nothing upscaled
+    return e & 0xff;
 }
 
 int vk_tmp_scene_permille(void) {
@@ -674,6 +698,17 @@ static void trace_hash(const char *what, uint64_t h, const VkExec *ex);
 
 int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     int jit = 0;
+    if (vs && wheel_feel_wanted()) {   // a racing wheel's road feel (input/kart_feel.c): each scene camera's inverse view
+        // the submission's own copy from the next one on: guest memory may already hold the next frame's camera, and a
+        // matrix of two frames reads as a hit or a camera cut (review of #966)
+        vk_usnap_host_wanted = 1;
+        const p_bind_buf *u = &ex->ubo[0][1];
+        if (u->size == CAM_BYTES && u->addr && scene_pass(ex)) {
+            const uint8_t *b = vk_usnap_host_wanted ? vk_usnap_peek(u->addr, CAM_ROWS * 16, 256) : NULL;
+            if (!b) b = (const uint8_t *)(uintptr_t)u->addr;   // guest memory: what the game wrote last
+            wheel_feel_camera((uintptr_t)u->addr, (const float *)(b + 11 * 16), ex->pass_w, ex->pass_h);
+        }
+    }
     if (T.engine != VK_TMP_OFF && vs) {
         const p_bind_buf *u = &ex->ubo[0][1];
         int cam = u->size == CAM_BYTES && u->addr;
@@ -1266,11 +1301,17 @@ static int perf_quality(uint32_t w, uint32_t ow) {   // NVSDK_NGX_PerfQuality_Va
 
 static void feat_release(void *f) { N.release((NgxHandle *)f); }   // completion thread
 
-static int dlss_feature(VkCommandBuffer cb, uint32_t w, uint32_t h, uint32_t ow, uint32_t oh, int hdr) {
+// sw x sh: the game's screen target, which the setting's share is of; ow x oh: the upscaler's output, larger when
+// retargeted (retarget_wanted).
+static int dlss_feature(VkCommandBuffer cb, uint32_t w, uint32_t h, uint32_t sw, uint32_t sh, uint32_t ow, uint32_t oh,
+                        int hdr) {
     // created for the largest render size the setting gives (the game's dynamic resolution only goes below it), so a
-    // smaller frame runs on the same feature with its render subrectangle
+    // smaller frame runs on the same feature with its render subrectangle. The share is of the game's screen: of the
+    // retargeted output, Quality on a 2560x1440 game drawn into 3940x2216 made a 2628x1479 feature, whose range
+    // has no room for the game's 1707x960 frames, and every evaluation failed (bad00005; Windows, RTX 3070,
+    // 29/11/2026); of the screen it is 1708x961, as with MKW_TEMPORAL_RETARGET=0, where it ran.
     int pm = vk_tmp_scene_permille();
-    uint32_t mw = pm ? (ow * (uint32_t)pm + 999) / 1000 : w, mh = pm ? (oh * (uint32_t)pm + 999) / 1000 : h;
+    uint32_t mw = pm ? (sw * (uint32_t)pm + 999) / 1000 : w, mh = pm ? (sh * (uint32_t)pm + 999) / 1000 : h;
     if (mw < w) mw = w;
     if (mh < h) mh = h;
     if (mw > ow) mw = ow;
@@ -1515,7 +1556,9 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
                            VK_FILTER_NEAREST);
         ok = 1;
     } else if (T.engine == VK_TMP_DLSS) {
-        if (dlss_feature(cb, w, h, uw, uh, hdr)) {
+        // the share of the game's screen when retargeted; without it, of the scene-shaped picture as before (#893:
+        // above 16:9 the screen target is wider than that picture, and a share of it is untested there)
+        if (dlss_feature(cb, w, h, big ? out->w : uw, big ? out->h : uh, uw, uh, hdr)) {
             NgxParam *p = NULL;
             if (NGX_OK(N.alloc_params(&p)) && p) {
                 NgxResourceVK rc = res_image(cview, color->image, color->format, w, h, VK_IMAGE_ASPECT_COLOR_BIT, 0);
@@ -1567,6 +1610,10 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
         pic = R.casimg.img;
     }
     if (ok) {
+        // NVIDIA's default model has no query in NGX (SDK 310.9.16); its header names it per mode: K for DLAA,
+        // Quality and Balanced, M for Performance, L for Ultra performance. It may change with a driver update.
+        int model = T.preset ? T.preset : F.q == 0 ? 13 : F.q == 3 ? 12 : 11;
+        upscale_publish(T.engine, model | (T.preset ? 0 : 1 << 8), w, h, ow, oh);
         barrier_all(cb);
         VkImageBlit bl = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, 0, 0}, {(int32_t)uw, (int32_t)uh, 1}},
                           {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, 0, 0}, {(int32_t)ow, (int32_t)oh, 1}}};
@@ -1662,6 +1709,7 @@ static void release_images(void) {
 }
 
 void vk_tmp_present(uint64_t frame) {
+    if (wheel_feel_wanted()) wheel_feel_frame();   // the frame's scene cameras to the wheel's road feel
     read_cfg();
     if (T.engine != VK_TMP_OFF || T.done) {
         if (!T.done) T.reset = 1;   // a frame without the upscaler (a menu): the next one starts a new history

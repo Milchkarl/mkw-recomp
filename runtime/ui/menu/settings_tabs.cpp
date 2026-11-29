@@ -13,6 +13,7 @@
 #include "ui/menu/option_rows.h"
 #include "ui/glyphs/glyphs.h"
 #include "ui/menu/settings_tabs.h"
+#include "ui/menu/wheel_page.h"
 #include "ui/launcher/libs_fetch.h"
 #include "plugin/plugin.h"
 
@@ -203,9 +204,12 @@ static void tab_screen(float scale) {
 // The HDR rows after HDR: the tone mapper (gfx_shader.c; its programs come from tools/shaders/renodx.py, so without
 // them the row is greyed out) and the peak and paper white the game is told (gfx_hdr.c), all only while HDR is on, and
 // the two values only with PsychoV35 (with the game's curve the console's system values hold).
+static void *g_hdr_window;   // the start screen's window, NULL in the game (settings_hdr_window)
+void settings_hdr_window(void *sdl_window) { g_hdr_window = sdl_window; }
+
 static void hdr_rows(void) {
     uint16_t peak, white;
-    const bool on = gfx_hdr_output(&peak, &white) != 0;
+    const bool on = gfx_hdr_output(&peak, &white) != 0 || (g_hdr_window && gfx_hdr_expected(g_hdr_window));
     {
         static const char *const vals[] = {"vanilla", "psychov"};
         const char *names[2] = {menu_text(UI_MENU_HDR_TONEMAP_VANILLA), menu_text(UI_MENU_HDR_TONEMAP_PSYCHOV)};
@@ -573,6 +577,7 @@ static void tab_controls(float scale) {
     opt_slider("MKW_STICK_DEADZONE", UI_MENU_STICK_DEADZONE, 0, 40, UI_MENU_STICK_DEADZONE_DESC, 1, "%.0f %%");   // input.c
     opt_toggle("MKW_KEYBOARD_MOUSE", UI_MENU_KEYBOARD_MOUSE, UI_MENU_KEYBOARD_MOUSE_DESC);   // input.c, live
     opt_slider("MKW_MOUSE_SENS", UI_MENU_MOUSE_SENS, 0, 10, UI_MENU_MOUSE_SENS_DESC, 0.1f, "%.1f");
+    wheel_rows();   // wheel_page.cpp: only while a racing wheel is connected
     binds_rows(scale);
     opt_end();
     binds_after_page();
@@ -678,7 +683,10 @@ static void tab_advanced(float scale) {
     static const UiTextId preempt[] = {UI_MENU_PREEMPT_OFF, UI_MENU_PREEMPT_ON, UI_MENU_PREEMPT_INHERIT};   // 0|1|2
     opt_choice("MKW_ASYNC_PREEMPT", UI_MENU_ASYNC_PREEMPT, preempt, 3, UI_MENU_ASYNC_PREEMPT_DESC);
     opt_toggle("MKW_REPLAY_ASYNC", UI_MENU_REPLAY_ASYNC, UI_MENU_REPLAY_ASYNC_DESC);
-    opt_toggle("MKW_FREE_CORES", UI_MENU_FREE_CORES, UI_MENU_FREE_CORES_DESC);
+    // "Virtual core gate": on is MKW_FREE_CORES=0. Shown straight, the row read off at the default and its "on" turned
+    // the gate off, where the game crashes in its first frames (kernel_cores.c; 28/11/2026, 1.8.0 on Windows: a
+    // null read at main+0x17f68a0 on every start with free_cores = 1).
+    opt_toggle("MKW_FREE_CORES", UI_MENU_FREE_CORES, UI_MENU_FREE_CORES_DESC, true);
     opt_toggle("MKW_TIMER_1MS", UI_MENU_TIMER_1MS, UI_MENU_TIMER_1MS_DESC);
 
     opt_group(UI_MENU_GROUP_SHADERS);

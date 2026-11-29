@@ -17,6 +17,7 @@
 #include "cfg.h"
 #include "host.h"
 #include "input.h"
+#include "wheel.h"
 #include "renhdrum_host.h"
 #include "ov.h"
 #include "platform/platform.h"
@@ -333,7 +334,7 @@ static float light_share(float f) { return f > 160 ? (f < 320 ? log2f(f / 160) :
 // motor. A side the game has not updated for 250 ms is silent. Each send lasts 250 ms and is renewed every 50 ms while
 // the game streams, so the pad stops by itself when the game stops sending (pause, freeze). Under vib_lock.
 static void rumble_update(int player, uint64_t now) {
-    float heavy = 0, light = 0;
+    float heavy = 0, light = 0, heavy_hz = 160, light_hz = 320;
     rumble_cfg();
     // RenHDrum plays player 1's gamepad from the raw values (renhdrum_send): the motors stay silent while it does
     int motors = vib_allowed && !(player == 0 && renhdrum_claims());
@@ -343,9 +344,11 @@ static void rumble_update(int player, uint64_t now) {
         float al = clamp01(v->amp_low), ah = clamp01(v->amp_high), sl = light_share(v->freq_low), sh = light_share(v->freq_high);
         float h = sqrtf(al * (1 - sl) * al * (1 - sl) + ah * (1 - sh) * ah * (1 - sh));
         float l = sqrtf(al * sl * al * sl + ah * sh * ah * sh);
-        if (h > heavy) heavy = h;
-        if (l > light) light = l;
+        // each motor's frequency for a racing wheel's periodic effects (wheel_vibration): its stronger band's
+        if (h > heavy) heavy = h, heavy_hz = al * (1 - sl) >= ah * (1 - sh) ? v->freq_low : v->freq_high;
+        if (l > light) light = l, light_hz = al * sl >= ah * sh ? v->freq_low : v->freq_high;
     }
+    if (vib_allowed) wheel_vibration(player, clamp01(heavy), clamp01(light), heavy_hz, light_hz);
     uint16_t lo = motor(clamp01(heavy)), hi = motor(clamp01(light));
     int changed = lo != sent_low[player] || hi != sent_high[player], on = lo || hi;
     if (changed ? on && now - sent_at[player] < RUMBLE_MIN_GAP_NS : !on || now - sent_at[player] < RUMBLE_REFRESH_NS) return;

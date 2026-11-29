@@ -1194,6 +1194,396 @@ msgstr ""
 "(Ayarlar -> Kontrolcü -> Gelişmiş Ayarlar).\n\nWindows'ta ayrıca 'Allow your controller to open "
 "Game Bar' seçeneğini kapatın (Ayarlar -> Oyun -> Game Bar)."
 
+msgctxt "UI_MENU_WHEEL"
+msgid "Racing wheel"
+msgstr "Yarış direksiyonu"
+
+msgctxt "UI_MENU_WHEEL_DEVICE_DESC"
+msgid ""
+"The wheel playing for this player: how far it is turned, the steering the game gets, and each "
+"pedal's travel."
+msgstr ""
+"Bu oyuncunun direksiyonu: ne kadar çevrildiği, oyunun aldığı yönlendirme ve her pedalın hareketi."
+
+msgctxt "UI_MENU_WHEEL_LIVE"
+msgid "%.0f° (%+.0f %%)"
+msgstr "%.0f° (%+.0f %%)"
+
+msgctxt "UI_MENU_WHEEL_PEDALS_LIVE"
+msgid "Accelerator %s, brake %s, clutch %s"
+msgstr "Gaz %s, fren %s, debriyaj %s"
+
+msgctxt "UI_MENU_WHEEL_NOT_SET"
+msgid "not calibrated"
+msgstr "kalibre edilmedi"
+
+msgctxt "UI_MENU_WHEEL_FFB_YES"
+msgid "force feedback on"
+msgstr "kuvvet geri bildirimi açık"
+
+msgctxt "UI_MENU_WHEEL_FFB_NO"
+msgid "no force feedback"
+msgstr "kuvvet geri bildirimi yok"
+
+msgctxt "UI_MENU_WHEEL_NO_FFB"
+msgid ""
+"No force feedback: the steering has no weight, resistance or road feel. Usually the wheel's PC "
+"driver is missing (a wheel named by numbers, such as 44F B696, is seen as a generic controller). "
+"Thrustmaster: install PC - DRIVERS FORCE FEEDBACK from support.thrustmaster.com. Logitech: G HUB. "
+"Fanatec, MOZA: their own driver. Then restart the game."
+msgstr ""
+"Kuvvet geri bildirimi yok: direksiyonda ağırlık, direnç ve yol hissi yok. Genellikle direksiyonun "
+"PC sürücüsü eksiktir (44F B696 gibi sayılardan oluşan adı olan bir direksiyon genel bir kumanda "
+"olarak görülür). Thrustmaster: support.thrustmaster.com adresinden PC - DRIVERS FORCE FEEDBACK "
+"kurun. Logitech: G HUB. Fanatec, MOZA: kendi sürücüleri. Sonra oyunu yeniden başlatın."
+
+msgctxt "UI_MENU_WHEEL_ON"
+msgid "Steer with the wheel"
+msgstr "Direksiyonla yönlendir"
+
+msgctxt "UI_MENU_WHEEL_ON_DESC"
+msgid ""
+"Reads the wheel's angle against the steering lock, with its pedals and paddles. Off: the wheel "
+"works as its controller mapping makes it, a stick and buttons."
+msgstr ""
+"Direksiyon açısını dönüş sınırına göre okur; pedalları ve kulakçıkları da kullanır. Kapalı: "
+"direksiyon kumanda eşlemesine göre çalışır, yani bir çubuk ve düğmeler."
+
+msgctxt "UI_MENU_WHEEL_CALIBRATE"
+msgid "Calibrate pedals, paddles and buttons"
+msgstr "Pedalları, kulakçıkları ve düğmeleri kalibre et"
+
+msgctxt "UI_MENU_WHEEL_CALIBRATE_DESC"
+msgid ""
+"Finds which axis each pedal is, how far it travels, and which button each paddle is. Until then "
+"the pedals do nothing, so a wrong guess can never hold the accelerator down."
+msgstr ""
+"Her pedalın hangi eksen olduğunu, ne kadar hareket ettiğini ve her kulakçığın hangi düğme "
+"olduğunu bulur. O zamana kadar pedallar bir şey yapmaz; yanlış tahmin gazı asla basılı tutamaz."
+
+msgctxt "UI_MENU_WHEEL_CAL_REST"
+msgid "Centre the wheel and take your feet off the pedals, then choose Next."
+msgstr "Direksiyonu ortaya alın, ayaklarınızı pedallardan çekin, sonra İleri'yi seçin."
+
+msgctxt "UI_MENU_WHEEL_CAL_THROTTLE"
+msgid ""
+"Press the accelerator all the way down and let it up again. The wheel's buttons do nothing in the "
+"menu until the calibration ends; Skip and Cancel take the mouse, the keyboard or the D-pad."
+msgstr ""
+"Gaza sonuna kadar basıp bırakın. Kalibrasyon bitene kadar direksiyonun düğmeleri menüde çalışmaz; "
+"Atla ve İptal fare, klavye veya D-pad ile seçilir."
+
+msgctxt "UI_MENU_WHEEL_CAL_BRAKE"
+msgid "Press the brake all the way down and let it up again."
+msgstr "Freni sonuna kadar basıp bırakın."
+
+msgctxt "UI_MENU_WHEEL_CAL_CLUTCH"
+msgid "Press the clutch all the way down and let it up again. No clutch: Skip."
+msgstr "Debriyajı sonuna kadar basıp bırakın. Debriyaj yoksa: Atla."
+
+msgctxt "UI_MENU_WHEEL_CAL_PADDLE_R"
+msgid "Pull the right paddle and let it go."
+msgstr "Sağ kulakçığı çekip bırakın."
+
+msgctxt "UI_MENU_WHEEL_CAL_PADDLE_L"
+msgid "Pull the left paddle and let it go."
+msgstr "Sol kulakçığı çekip bırakın."
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_A"
+msgid ""
+"Press the wheel button you want for accept in menus (Cross on a PlayStation wheel, A on an Xbox "
+"one)."
+msgstr ""
+"Menülerde onay için kullanmak istediğiniz direksiyon düğmesine basın (PlayStation direksiyonunda "
+"Çarpı, Xbox'ta A)."
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_B"
+msgid "Press the button you want for back (Circle or B)."
+msgstr "Geri için kullanmak istediğiniz düğmeye basın (Daire veya B)."
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_PLUS"
+msgid "Press the button you want for pause (Options or Menu)."
+msgstr "Duraklatma için kullanmak istediğiniz düğmeye basın (Options veya Menu)."
+
+msgctxt "UI_MENU_WHEEL_BUTTONS_HELD"
+msgid "Buttons held"
+msgstr "Basılı düğmeler"
+
+msgctxt "UI_MENU_WHEEL_BUTTONS_HELD_DESC"
+msgid ""
+"The number of each wheel button you hold now. The calibration asks for the ones the game needs."
+msgstr ""
+"Şu anda basılı tuttuğunuz her direksiyon düğmesinin numarası. Kalibrasyon, oyunun ihtiyaç "
+"duyduklarını ister."
+
+msgctxt "UI_MENU_WHEEL_AXES"
+msgid "Axes"
+msgstr "Eksenler"
+
+msgctxt "UI_MENU_WHEEL_AXES_DESC"
+msgid ""
+"Each axis of the wheel as it reads now, from -32768 to 32767. Press a pedal to see which axis it "
+"moves."
+msgstr ""
+"Direksiyonun her ekseni şu an okunduğu şekilde, -32768 ile 32767 arasında. Hangi ekseni "
+"oynattığını görmek için bir pedala basın."
+
+msgctxt "UI_MENU_WHEEL_USES"
+msgid ""
+"Accelerate and brake: the pedals. Drift: right paddle (button %s). Item: left paddle (button %s); "
+"hold the D-pad down to throw it back, up to throw it ahead. Accept: button %s. Back: button %s. "
+"Steering: the wheel; menus also take the D-pad."
+msgstr ""
+"Gaz ve fren: pedallar. Drift: sağ kulakçık (düğme %s). Eşya: sol kulakçık (düğme %s); geriye "
+"atmak için D-pad'i aşağı, ileri atmak için yukarı basılı tutun. Onayla: düğme %s. Geri: düğme %s. "
+"Yönlendirme: direksiyon; menüler D-pad'i de kabul eder."
+
+msgctxt "UI_MENU_WHEEL_CAL_DONE"
+msgid "Calibrated: the pedals, paddles and buttons are saved."
+msgstr "Kalibre edildi: pedallar, kulakçıklar ve düğmeler kaydedildi."
+
+msgctxt "UI_MENU_WHEEL_CAL_NONE"
+msgid ""
+"Nothing has moved far enough yet. Watch the Axes row while you press it; Skip leaves this pedal "
+"out."
+msgstr ""
+"Henüz hiçbir şey yeterince hareket etmedi. Basarken Eksenler satırını izleyin; Atla bu pedalı "
+"dışarıda bırakır."
+
+msgctxt "UI_MENU_WHEEL_CAL_AXIS"
+msgid "axis %d, %.0f %% of its span"
+msgstr "eksen %d, aralığının %.0f %%"
+
+msgctxt "UI_MENU_WHEEL_CAL_BUTTON"
+msgid "button %d"
+msgstr "düğme %d"
+
+msgctxt "UI_MENU_WHEEL_NEXT"
+msgid "Next"
+msgstr "İleri"
+
+msgctxt "UI_MENU_WHEEL_SKIP"
+msgid "Skip"
+msgstr "Atla"
+
+msgctxt "UI_MENU_WHEEL_CANCEL"
+msgid "Cancel"
+msgstr "İptal"
+
+msgctxt "UI_MENU_WHEEL_STEERING"
+msgid "Wheel steering"
+msgstr "Direksiyon yönlendirmesi"
+
+msgctxt "UI_MENU_WHEEL_RANGE"
+msgid "Wheel rotation"
+msgstr "Direksiyon dönüşü"
+
+msgctxt "UI_MENU_WHEEL_RANGE_DESC"
+msgid ""
+"The rotation your wheel's driver is set to, lock to lock (Thrustmaster Control Panel, Logitech G "
+"HUB, Fanatec or MOZA software). Set the same here so the angle reads true."
+msgstr ""
+"Direksiyon sürücünüzde ayarlı dönüş açısı, uçtan uca (Thrustmaster Control Panel, Logitech G HUB, "
+"Fanatec veya MOZA yazılımı). Açının doğru okunması için burada da aynısını ayarlayın."
+
+msgctxt "UI_MENU_WHEEL_LOCK"
+msgid "Steering lock"
+msgstr "Direksiyon kilidi"
+
+msgctxt "UI_MENU_WHEEL_LOCK_DESC"
+msgid ""
+"How far you turn the wheel for the game's full steering, lock to lock. Lower is quicker; past it "
+"the soft lock pushes back."
+msgstr ""
+"Oyundaki tam yönlendirme için direksiyonu ne kadar çevirdiğiniz, uçtan uca. Düşük değer daha "
+"hızlıdır; ötesinde yumuşak kilit geri iter."
+
+msgctxt "UI_MENU_WHEEL_DZ_IN"
+msgid "Steering dead zone inside"
+msgstr "Direksiyon iç ölü bölgesi"
+
+msgctxt "UI_MENU_WHEEL_DZ_IN_DESC"
+msgid "Turn around the centre that does nothing, as a share of half the lock."
+msgstr "Merkez çevresinde hiçbir şey yapmayan dönüş, kilit açısının yarısının oranı olarak."
+
+msgctxt "UI_MENU_WHEEL_LINEARITY"
+msgid "Steering linearity"
+msgstr "Direksiyon doğrusallığı"
+
+msgctxt "UI_MENU_WHEEL_LINEARITY_DESC"
+msgid ""
+"1 is straight. Higher is finer around the centre and quicker towards the lock; lower is the "
+"opposite."
+msgstr ""
+"1 doğrusaldır. Daha yüksek değer merkez çevresinde daha hassas, kilide doğru daha hızlıdır; daha "
+"düşük değer bunun tersidir."
+
+msgctxt "UI_MENU_WHEEL_INVERT"
+msgid "Reverse steering"
+msgstr "Yönlendirmeyi ters çevir"
+
+msgctxt "UI_MENU_WHEEL_INVERT_DESC"
+msgid "For a wheel that reads left as right."
+msgstr "Solu sağ olarak okuyan bir direksiyon için."
+
+msgctxt "UI_MENU_WHEEL_PEDALS"
+msgid "Pedals and paddles"
+msgstr "Pedallar ve kulakçıklar"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_ON"
+msgid "Accelerator threshold"
+msgstr "Gaz eşiği"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_ON_DESC"
+msgid ""
+"How far the accelerator goes down before the kart accelerates. Mario Kart's accelerator is on or "
+"off."
+msgstr ""
+"Kart hızlanmadan önce gazın ne kadar basılması gerektiği. Mario Kart'taki gaz yalnızca açık ya da "
+"kapalıdır."
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_PULSE"
+msgid "Partial throttle"
+msgstr "Kısmi gaz"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_PULSE_DESC"
+msgid ""
+"Part throttle presses the accelerator for that share of the time, so half travel gives about half "
+"the acceleration. Off: on or off at the threshold."
+msgstr ""
+"Kısmi gaz, gaza o oranda süre boyunca basar; yani yarım basış yaklaşık yarım hızlanma verir. "
+"Kapalı: eşikte ya açık ya kapalı."
+
+msgctxt "UI_MENU_WHEEL_BRAKE_ON"
+msgid "Brake threshold"
+msgstr "Fren eşiği"
+
+msgctxt "UI_MENU_WHEEL_BRAKE_ON_DESC"
+msgid "How far the brake goes down before the kart brakes or reverses."
+msgstr "Kart fren yapmadan veya geri gitmeden önce frenin ne kadar basılması gerektiği."
+
+msgctxt "UI_MENU_WHEEL_CLUTCH"
+msgid "Clutch pedal"
+msgstr "Debriyaj pedalı"
+
+msgctxt "UI_MENU_WHEEL_CLUTCH_DESC"
+msgid "What the clutch does in the game. Drift makes a clutch kick start a drift."
+msgstr "Debriyajın oyunda ne yaptığı. Drift seçilirse debriyaja vurmak drift başlatır."
+
+msgctxt "UI_MENU_WHEEL_PADDLE_RIGHT"
+msgid "Right paddle"
+msgstr "Sağ kulakçık"
+
+msgctxt "UI_MENU_WHEEL_PADDLE_LEFT"
+msgid "Left paddle"
+msgstr "Sol kulakçık"
+
+msgctxt "UI_MENU_WHEEL_PADDLE_DESC"
+msgid "What the paddle does in the game. Calibrate first, so the game knows which button it is."
+msgstr "Kulakçığın oyunda ne yaptığı. Önce kalibre edin ki oyun hangi düğme olduğunu bilsin."
+
+msgctxt "UI_MENU_WHEEL_ACT_NONE"
+msgid "Nothing"
+msgstr "Hiçbir şey"
+
+msgctxt "UI_MENU_WHEEL_ACT_DRIFT"
+msgid "Drift / hop"
+msgstr "Drift / zıplama"
+
+msgctxt "UI_MENU_WHEEL_ACT_ITEM"
+msgid "Item"
+msgstr "Eşya"
+
+msgctxt "UI_MENU_WHEEL_ACT_BRAKE"
+msgid "Brake"
+msgstr "Fren"
+
+msgctxt "UI_MENU_WHEEL_ACT_ACCEL"
+msgid "Accelerate"
+msgstr "Gaz"
+
+msgctxt "UI_MENU_WHEEL_FFB_GROUP"
+msgid "Wheel force feedback"
+msgstr "Direksiyon kuvvet geri bildirimi"
+
+msgctxt "UI_MENU_WHEEL_FFB_ON"
+msgid "Force feedback"
+msgstr "Kuvvet geri bildirimi"
+
+msgctxt "UI_MENU_WHEEL_FFB_ON_DESC"
+msgid "The road, the soft lock and the game's own rumble through the wheel's motor."
+msgstr "Yol, yumuşak kilit ve oyunun kendi titreşimi direksiyonun motoruyla iletilir."
+
+msgctxt "UI_MENU_WHEEL_FFB"
+msgid "Overall strength"
+msgstr "Genel şiddet"
+
+msgctxt "UI_MENU_WHEEL_FFB_DESC"
+msgid "Scales every force. Lower it if the wheel clips (its strongest forces all feel the same)."
+msgstr ""
+"Tüm kuvvetleri ölçekler. Direksiyon doyuyorsa (en güçlü kuvvetler aynı hissediliyorsa) düşürün."
+
+msgctxt "UI_MENU_WHEEL_FFB_SPRING"
+msgid "Centring"
+msgstr "Merkezleme"
+
+msgctxt "UI_MENU_WHEEL_FFB_SPRING_DESC"
+msgid "The pull back to centre: light when slow, strong at speed, almost gone in the air."
+msgstr "Merkeze geri çekme: yavaşken hafif, hızlıyken güçlü, havada neredeyse yok."
+
+msgctxt "UI_MENU_WHEEL_FFB_ROAD"
+msgid "Road feel"
+msgstr "Yol hissi"
+
+msgctxt "UI_MENU_WHEEL_FFB_ROAD_DESC"
+msgid ""
+"The slide's pull through corners and drifts, from the kart's speed and turn, read from the game's "
+"camera."
+msgstr ""
+"Virajlarda ve driftlerde kaymanın çekişi; kartın hızından ve dönüşünden, oyunun kamerasından "
+"okunur."
+
+msgctxt "UI_MENU_WHEEL_FFB_BUMPS"
+msgid "Bumps and hits"
+msgstr "Çarpmalar ve darbeler"
+
+msgctxt "UI_MENU_WHEEL_FFB_BUMPS_DESC"
+msgid "A thud for landings and for hitting a wall, a kart or an item."
+msgstr "İnişlerde ve duvara, karta ya da eşyaya çarpınca bir gümbürtü."
+
+msgctxt "UI_MENU_WHEEL_FFB_RUMBLE"
+msgid "Game rumble"
+msgstr "Oyun titreşimi"
+
+msgctxt "UI_MENU_WHEEL_FFB_RUMBLE_DESC"
+msgid "The game's own vibration (items, boosts, hits, rough ground) played on the wheel."
+msgstr ""
+"Oyunun kendi titreşimi (eşyalar, hızlanmalar, çarpmalar, engebeli zemin) direksiyonda çalınır."
+
+msgctxt "UI_MENU_WHEEL_FFB_SOFTLOCK"
+msgid "Soft lock"
+msgstr "Yumuşak kilit"
+
+msgctxt "UI_MENU_WHEEL_FFB_SOFTLOCK_DESC"
+msgid ""
+"A wall at the steering lock, so a wheel set to a wider rotation stops where the game's steering "
+"does."
+msgstr ""
+"Direksiyon kilidinde bir duvar; böylece daha geniş dönüşe ayarlı bir direksiyon, oyunun "
+"yönlendirmesinin durduğu yerde durur."
+
+msgctxt "UI_MENU_WHEEL_FFB_INVERT"
+msgid "Reverse force"
+msgstr "Kuvveti ters çevir"
+
+msgctxt "UI_MENU_WHEEL_FFB_INVERT_DESC"
+msgid ""
+"The game finds the way your wheel pushes by itself, with a short nudge in the menus after it "
+"connects. Turn this on only if the soft lock pushes past the lock instead of stopping it."
+msgstr ""
+"Oyun, bağlandıktan sonra menülerde kısa bir itişle direksiyonunuzun hangi yöne ittiğini kendisi "
+"bulur. Bunu yalnızca yumuşak kilit durdurmak yerine sınırın ötesine itiyorsa açın."
+
 msgctxt "UI_BINDS_HELP"
 msgid ""
 "Select a cell and press A or Enter, then the key, mouse button or controller button. Delete or X "
@@ -2230,6 +2620,26 @@ msgstr "yok (1:1)"
 msgctxt "UI_MENU_OV_SCALE_BILINEAR"
 msgid "bilinear"
 msgstr "bilineer"
+
+msgctxt "UI_MENU_OV_UPSCALER"
+msgid "AI upscaling"
+msgstr "Yapay zekâ ölçekleme"
+
+msgctxt "UI_MENU_OV_FMT_UPSCALE"
+msgid "%s %ux%u -> %ux%u"
+msgstr "%s %ux%u -> %ux%u"
+
+msgctxt "UI_MENU_OV_FMT_3D_PCT"
+msgid "3D %.0f%%"
+msgstr "3D %.0f%%"
+
+msgctxt "UI_MENU_OV_DEFAULT"
+msgid "default"
+msgstr "varsayılan"
+
+msgctxt "UI_MENU_OV_REQUESTED"
+msgid "requested"
+msgstr "istenen"
 
 msgctxt "UI_LAUNCH_SUBTITLE"
 msgid "Static recompilation for PC"

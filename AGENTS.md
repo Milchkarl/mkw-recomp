@@ -66,6 +66,12 @@ A game run takes minutes; most changes can be checked in seconds:
 
 - C for the runtime, Python (run with `uv`) for the tools; `ruff` for Python. Comments say why, with the measurement or
   source behind a choice. Every script starts with what it does, why, and how to run it.
+- A new tool reuses the shared helpers instead of writing its own (12 groups of tools had rewritten them, 29/11/2026):
+  `tools/runner/paths.py` (repo root, `build/run` or `MKW_RUN_DIR`), `tools/runner/logread.py` (a run log's end,
+  phases, race start, last frame; `tail` for its whole lines past an offset), `tools/runner/abstat.py` `read_rows`
+  (`NAME.frames.tsv`), `tools/runner/report.py` `pct`, `tools/github/ghapi.py` (`gh api`, REST pages and GraphQL,
+  UTF-8), `tools/build/dist.py` `fetch` (a pinned download checked by sha256) and `hashlib.file_digest` for a file's
+  hash. `tools/git/shared_helpers.py` refuses the commonest rewrites in the pre-commit.
 - A change that adds, moves or removes a file updates its folder's README in the same commit;
   `uv run tools/docs/check.py` checks it.
 - Settings the player sees need a row in `runtime/core/base/cfg.c` (`tools/git/cfg_rows.py` checks it).

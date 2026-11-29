@@ -1166,6 +1166,379 @@ msgstr ""
 "คอนโทรลเลอร์ -> การตั้งค่าขั้นสูง)\n\nบน Windows ให้ปิด 'Allow your controller to open Game Bar' "
 "(การตั้งค่า -> เกม -> Game Bar) ด้วย"
 
+msgctxt "UI_MENU_WHEEL"
+msgid "Racing wheel"
+msgstr "พวงมาลัยแข่งรถ"
+
+msgctxt "UI_MENU_WHEEL_DEVICE_DESC"
+msgid ""
+"The wheel playing for this player: how far it is turned, the steering the game gets, and each "
+"pedal's travel."
+msgstr "พวงมาลัยของผู้เล่นคนนี้: หมุนไปเท่าไร ค่าเลี้ยวที่เกมได้รับ และระยะกดของแต่ละแป้น"
+
+msgctxt "UI_MENU_WHEEL_LIVE"
+msgid "%.0f° (%+.0f %%)"
+msgstr "%.0f° (%+.0f %%)"
+
+msgctxt "UI_MENU_WHEEL_PEDALS_LIVE"
+msgid "Accelerator %s, brake %s, clutch %s"
+msgstr "คันเร่ง %s เบรก %s คลัตช์ %s"
+
+msgctxt "UI_MENU_WHEEL_NOT_SET"
+msgid "not calibrated"
+msgstr "ยังไม่ได้ปรับเทียบ"
+
+msgctxt "UI_MENU_WHEEL_FFB_YES"
+msgid "force feedback on"
+msgstr "เปิดฟอร์ซเฟดแบ็ก"
+
+msgctxt "UI_MENU_WHEEL_FFB_NO"
+msgid "no force feedback"
+msgstr "ไม่มีฟอร์ซเฟดแบ็ก"
+
+msgctxt "UI_MENU_WHEEL_NO_FFB"
+msgid ""
+"No force feedback: the steering has no weight, resistance or road feel. Usually the wheel's PC "
+"driver is missing (a wheel named by numbers, such as 44F B696, is seen as a generic controller). "
+"Thrustmaster: install PC - DRIVERS FORCE FEEDBACK from support.thrustmaster.com. Logitech: G HUB. "
+"Fanatec, MOZA: their own driver. Then restart the game."
+msgstr ""
+"ไม่มีฟอร์ซเฟดแบ็ก: พวงมาลัยไม่มีน้ำหนัก แรงต้าน หรือความรู้สึกของถนน "
+"มักเป็นเพราะยังไม่ได้ติดตั้งไดรเวอร์พีซีของพวงมาลัย (พวงมาลัยที่ชื่อเป็นตัวเลข เช่น 44F B696 "
+"จะถูกมองเป็นจอยทั่วไป) Thrustmaster: ติดตั้ง PC - DRIVERS FORCE FEEDBACK จาก "
+"support.thrustmaster.com Logitech: G HUB Fanatec, MOZA: ไดรเวอร์ของแต่ละยี่ห้อ จากนั้นเริ่มเกมใหม่"
+
+msgctxt "UI_MENU_WHEEL_ON"
+msgid "Steer with the wheel"
+msgstr "บังคับด้วยพวงมาลัย"
+
+msgctxt "UI_MENU_WHEEL_ON_DESC"
+msgid ""
+"Reads the wheel's angle against the steering lock, with its pedals and paddles. Off: the wheel "
+"works as its controller mapping makes it, a stick and buttons."
+msgstr ""
+"อ่านมุมของพวงมาลัยเทียบกับองศาหมุนสุด พร้อมแป้นเหยียบและแป้นพาย ปิด: พวงมาลัยทำงานตามการแมปของจอย "
+"เป็นสติ๊กและปุ่ม"
+
+msgctxt "UI_MENU_WHEEL_CALIBRATE"
+msgid "Calibrate pedals, paddles and buttons"
+msgstr "ปรับเทียบแป้นเหยียบ แป้นพาย และปุ่ม"
+
+msgctxt "UI_MENU_WHEEL_CALIBRATE_DESC"
+msgid ""
+"Finds which axis each pedal is, how far it travels, and which button each paddle is. Until then "
+"the pedals do nothing, so a wrong guess can never hold the accelerator down."
+msgstr ""
+"ค้นหาว่าแป้นแต่ละอันเป็นแกนไหน เหยียบได้ไกลแค่ไหน และแป้นพายแต่ละอันเป็นปุ่มใด "
+"ก่อนหน้านั้นแป้นเหยียบจะไม่ทำงาน ดังนั้นการเดาผิดจะไม่ทำให้คันเร่งค้างอยู่"
+
+msgctxt "UI_MENU_WHEEL_CAL_REST"
+msgid "Centre the wheel and take your feet off the pedals, then choose Next."
+msgstr "จัดพวงมาลัยให้ตรงกลาง ยกเท้าออกจากแป้นเหยียบ แล้วเลือก ถัดไป"
+
+msgctxt "UI_MENU_WHEEL_CAL_THROTTLE"
+msgid ""
+"Press the accelerator all the way down and let it up again. The wheel's buttons do nothing in the "
+"menu until the calibration ends; Skip and Cancel take the mouse, the keyboard or the D-pad."
+msgstr ""
+"เหยียบคันเร่งสุดแล้วปล่อย ปุ่มของพวงมาลัยจะไม่ทำงานในเมนูจนกว่าการปรับเทียบจะเสร็จ ข้าม และ "
+"ยกเลิก ใช้เมาส์ คีย์บอร์ด หรือ D-pad"
+
+msgctxt "UI_MENU_WHEEL_CAL_BRAKE"
+msgid "Press the brake all the way down and let it up again."
+msgstr "เหยียบเบรกสุดแล้วปล่อย"
+
+msgctxt "UI_MENU_WHEEL_CAL_CLUTCH"
+msgid "Press the clutch all the way down and let it up again. No clutch: Skip."
+msgstr "เหยียบคลัตช์สุดแล้วปล่อย ถ้าไม่มีคลัตช์: ข้าม"
+
+msgctxt "UI_MENU_WHEEL_CAL_PADDLE_R"
+msgid "Pull the right paddle and let it go."
+msgstr "ดึงแป้นพายขวาแล้วปล่อย"
+
+msgctxt "UI_MENU_WHEEL_CAL_PADDLE_L"
+msgid "Pull the left paddle and let it go."
+msgstr "ดึงแป้นพายซ้ายแล้วปล่อย"
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_A"
+msgid ""
+"Press the wheel button you want for accept in menus (Cross on a PlayStation wheel, A on an Xbox "
+"one)."
+msgstr "กดปุ่มบนพวงมาลัยที่ต้องการใช้เป็น ยืนยัน ในเมนู (กากบาทบนพวงมาลัย PlayStation, A บน Xbox)"
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_B"
+msgid "Press the button you want for back (Circle or B)."
+msgstr "กดปุ่มที่ต้องการใช้เป็น ย้อนกลับ (วงกลมหรือ B)"
+
+msgctxt "UI_MENU_WHEEL_CAL_BTN_PLUS"
+msgid "Press the button you want for pause (Options or Menu)."
+msgstr "กดปุ่มที่ต้องการใช้เป็น หยุดชั่วคราว (Options หรือ Menu)"
+
+msgctxt "UI_MENU_WHEEL_BUTTONS_HELD"
+msgid "Buttons held"
+msgstr "ปุ่มที่กดอยู่"
+
+msgctxt "UI_MENU_WHEEL_BUTTONS_HELD_DESC"
+msgid ""
+"The number of each wheel button you hold now. The calibration asks for the ones the game needs."
+msgstr "หมายเลขของแต่ละปุ่มบนพวงมาลัยที่คุณกดค้างอยู่ การปรับเทียบจะขอปุ่มที่เกมต้องใช้"
+
+msgctxt "UI_MENU_WHEEL_AXES"
+msgid "Axes"
+msgstr "แกน"
+
+msgctxt "UI_MENU_WHEEL_AXES_DESC"
+msgid ""
+"Each axis of the wheel as it reads now, from -32768 to 32767. Press a pedal to see which axis it "
+"moves."
+msgstr ""
+"แต่ละแกนของพวงมาลัยตามค่าที่อ่านได้ตอนนี้ ตั้งแต่ -32768 ถึง 32767 เหยียบแป้นเพื่อดูว่าขยับแกนไหน"
+
+msgctxt "UI_MENU_WHEEL_USES"
+msgid ""
+"Accelerate and brake: the pedals. Drift: right paddle (button %s). Item: left paddle (button %s); "
+"hold the D-pad down to throw it back, up to throw it ahead. Accept: button %s. Back: button %s. "
+"Steering: the wheel; menus also take the D-pad."
+msgstr ""
+"เร่งและเบรก: แป้นเหยียบ ดริฟต์: แป้นพายขวา (ปุ่ม %s) ไอเทม: แป้นพายซ้าย (ปุ่ม %s) กด D-pad "
+"ลงค้างเพื่อโยนไปด้านหลัง กดขึ้นเพื่อโยนไปด้านหน้า ยืนยัน: ปุ่ม %s ย้อนกลับ: ปุ่ม %s เลี้ยว: "
+"พวงมาลัย เมนูใช้ D-pad ได้ด้วย"
+
+msgctxt "UI_MENU_WHEEL_CAL_DONE"
+msgid "Calibrated: the pedals, paddles and buttons are saved."
+msgstr "ปรับเทียบแล้ว: บันทึกแป้นเหยียบ แป้นพาย และปุ่มเรียบร้อย"
+
+msgctxt "UI_MENU_WHEEL_CAL_NONE"
+msgid ""
+"Nothing has moved far enough yet. Watch the Axes row while you press it; Skip leaves this pedal "
+"out."
+msgstr "ยังไม่มีแกนใดขยับมากพอ ดูแถวแกนขณะเหยียบ ข้าม จะไม่ใช้แป้นนี้"
+
+msgctxt "UI_MENU_WHEEL_CAL_AXIS"
+msgid "axis %d, %.0f %% of its span"
+msgstr "แกน %d, %.0f %% ของช่วง"
+
+msgctxt "UI_MENU_WHEEL_CAL_BUTTON"
+msgid "button %d"
+msgstr "ปุ่ม %d"
+
+msgctxt "UI_MENU_WHEEL_NEXT"
+msgid "Next"
+msgstr "ถัดไป"
+
+msgctxt "UI_MENU_WHEEL_SKIP"
+msgid "Skip"
+msgstr "ข้าม"
+
+msgctxt "UI_MENU_WHEEL_CANCEL"
+msgid "Cancel"
+msgstr "ยกเลิก"
+
+msgctxt "UI_MENU_WHEEL_STEERING"
+msgid "Wheel steering"
+msgstr "การเลี้ยวด้วยพวงมาลัย"
+
+msgctxt "UI_MENU_WHEEL_RANGE"
+msgid "Wheel rotation"
+msgstr "องศาหมุนพวงมาลัย"
+
+msgctxt "UI_MENU_WHEEL_RANGE_DESC"
+msgid ""
+"The rotation your wheel's driver is set to, lock to lock (Thrustmaster Control Panel, Logitech G "
+"HUB, Fanatec or MOZA software). Set the same here so the angle reads true."
+msgstr ""
+"องศาหมุนที่ตั้งไว้ในไดรเวอร์พวงมาลัยของคุณ จากสุดด้านหนึ่งไปอีกด้าน (Thrustmaster Control Panel, "
+"Logitech G HUB, ซอฟต์แวร์ของ Fanatec หรือ MOZA) ตั้งค่าเดียวกันที่นี่เพื่อให้อ่านมุมได้ถูกต้อง"
+
+msgctxt "UI_MENU_WHEEL_LOCK"
+msgid "Steering lock"
+msgstr "มุมเลี้ยวสูงสุด"
+
+msgctxt "UI_MENU_WHEEL_LOCK_DESC"
+msgid ""
+"How far you turn the wheel for the game's full steering, lock to lock. Lower is quicker; past it "
+"the soft lock pushes back."
+msgstr ""
+"หมุนพวงมาลัยเท่าไรจึงได้การเลี้ยวเต็มในเกม จากสุดด้านหนึ่งไปอีกด้าน ค่าน้อยจะเลี้ยวไวกว่า "
+"เกินจากนั้นซอฟต์ล็อกจะดันกลับ"
+
+msgctxt "UI_MENU_WHEEL_DZ_IN"
+msgid "Steering dead zone inside"
+msgstr "โซนเดดด้านในของการเลี้ยว"
+
+msgctxt "UI_MENU_WHEEL_DZ_IN_DESC"
+msgid "Turn around the centre that does nothing, as a share of half the lock."
+msgstr "องศาหมุนรอบจุดกึ่งกลางที่ไม่มีผล เป็นสัดส่วนของครึ่งหนึ่งของมุมเลี้ยวสูงสุด"
+
+msgctxt "UI_MENU_WHEEL_LINEARITY"
+msgid "Steering linearity"
+msgstr "ความเป็นเส้นตรงของการเลี้ยว"
+
+msgctxt "UI_MENU_WHEEL_LINEARITY_DESC"
+msgid ""
+"1 is straight. Higher is finer around the centre and quicker towards the lock; lower is the "
+"opposite."
+msgstr "1 คือเส้นตรง ค่ามากจะละเอียดรอบจุดกึ่งกลางและไวขึ้นเมื่อใกล้สุด ค่าน้อยจะตรงกันข้าม"
+
+msgctxt "UI_MENU_WHEEL_INVERT"
+msgid "Reverse steering"
+msgstr "กลับทิศการเลี้ยว"
+
+msgctxt "UI_MENU_WHEEL_INVERT_DESC"
+msgid "For a wheel that reads left as right."
+msgstr "สำหรับพวงมาลัยที่อ่านซ้ายเป็นขวา"
+
+msgctxt "UI_MENU_WHEEL_PEDALS"
+msgid "Pedals and paddles"
+msgstr "แป้นเหยียบและแป้นพาย"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_ON"
+msgid "Accelerator threshold"
+msgstr "เกณฑ์คันเร่ง"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_ON_DESC"
+msgid ""
+"How far the accelerator goes down before the kart accelerates. Mario Kart's accelerator is on or "
+"off."
+msgstr "ต้องเหยียบคันเร่งลงไปเท่าไรรถคาร์ทจึงจะเร่ง คันเร่งใน Mario Kart มีแค่เปิดหรือปิด"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_PULSE"
+msgid "Partial throttle"
+msgstr "คันเร่งบางส่วน"
+
+msgctxt "UI_MENU_WHEEL_THROTTLE_PULSE_DESC"
+msgid ""
+"Part throttle presses the accelerator for that share of the time, so half travel gives about half "
+"the acceleration. Off: on or off at the threshold."
+msgstr ""
+"คันเร่งบางส่วนจะกดคันเร่งตามสัดส่วนเวลานั้น เหยียบครึ่งทางจึงได้การเร่งราวครึ่งหนึ่ง ปิด: "
+"เปิดหรือปิดที่เกณฑ์"
+
+msgctxt "UI_MENU_WHEEL_BRAKE_ON"
+msgid "Brake threshold"
+msgstr "เกณฑ์เบรก"
+
+msgctxt "UI_MENU_WHEEL_BRAKE_ON_DESC"
+msgid "How far the brake goes down before the kart brakes or reverses."
+msgstr "ต้องเหยียบเบรกลงไปเท่าไรรถคาร์ทจึงจะเบรกหรือถอยหลัง"
+
+msgctxt "UI_MENU_WHEEL_CLUTCH"
+msgid "Clutch pedal"
+msgstr "แป้นคลัตช์"
+
+msgctxt "UI_MENU_WHEEL_CLUTCH_DESC"
+msgid "What the clutch does in the game. Drift makes a clutch kick start a drift."
+msgstr "สิ่งที่คลัตช์ทำในเกม ดริฟต์ ทำให้การเตะคลัตช์เริ่มดริฟต์"
+
+msgctxt "UI_MENU_WHEEL_PADDLE_RIGHT"
+msgid "Right paddle"
+msgstr "แป้นพายขวา"
+
+msgctxt "UI_MENU_WHEEL_PADDLE_LEFT"
+msgid "Left paddle"
+msgstr "แป้นพายซ้าย"
+
+msgctxt "UI_MENU_WHEEL_PADDLE_DESC"
+msgid "What the paddle does in the game. Calibrate first, so the game knows which button it is."
+msgstr "สิ่งที่แป้นพายทำในเกม ปรับเทียบก่อน เพื่อให้เกมรู้ว่าเป็นปุ่มใด"
+
+msgctxt "UI_MENU_WHEEL_ACT_NONE"
+msgid "Nothing"
+msgstr "ไม่ทำอะไร"
+
+msgctxt "UI_MENU_WHEEL_ACT_DRIFT"
+msgid "Drift / hop"
+msgstr "ดริฟต์ / กระโดด"
+
+msgctxt "UI_MENU_WHEEL_ACT_ITEM"
+msgid "Item"
+msgstr "ไอเทม"
+
+msgctxt "UI_MENU_WHEEL_ACT_BRAKE"
+msgid "Brake"
+msgstr "เบรก"
+
+msgctxt "UI_MENU_WHEEL_ACT_ACCEL"
+msgid "Accelerate"
+msgstr "เร่ง"
+
+msgctxt "UI_MENU_WHEEL_FFB_GROUP"
+msgid "Wheel force feedback"
+msgstr "ฟอร์ซเฟดแบ็กพวงมาลัย"
+
+msgctxt "UI_MENU_WHEEL_FFB_ON"
+msgid "Force feedback"
+msgstr "ฟอร์ซเฟดแบ็ก"
+
+msgctxt "UI_MENU_WHEEL_FFB_ON_DESC"
+msgid "The road, the soft lock and the game's own rumble through the wheel's motor."
+msgstr "ถนน ซอฟต์ล็อก และการสั่นของเกมผ่านมอเตอร์ของพวงมาลัย"
+
+msgctxt "UI_MENU_WHEEL_FFB"
+msgid "Overall strength"
+msgstr "ความแรงรวม"
+
+msgctxt "UI_MENU_WHEEL_FFB_DESC"
+msgid "Scales every force. Lower it if the wheel clips (its strongest forces all feel the same)."
+msgstr "ปรับขนาดแรงทั้งหมด ลดลงถ้าพวงมาลัยแรงเกินขีดจำกัด (แรงที่สุดรู้สึกเหมือนกันหมด)"
+
+msgctxt "UI_MENU_WHEEL_FFB_SPRING"
+msgid "Centring"
+msgstr "การดึงกลับกึ่งกลาง"
+
+msgctxt "UI_MENU_WHEEL_FFB_SPRING_DESC"
+msgid "The pull back to centre: light when slow, strong at speed, almost gone in the air."
+msgstr "แรงดึงกลับกึ่งกลาง: เบาเมื่อช้า แรงเมื่อเร็ว และแทบไม่มีเมื่ออยู่กลางอากาศ"
+
+msgctxt "UI_MENU_WHEEL_FFB_ROAD"
+msgid "Road feel"
+msgstr "ความรู้สึกของถนน"
+
+msgctxt "UI_MENU_WHEEL_FFB_ROAD_DESC"
+msgid ""
+"The slide's pull through corners and drifts, from the kart's speed and turn, read from the game's "
+"camera."
+msgstr "แรงดึงของการลื่นไถลในโค้งและดริฟต์ จากความเร็วและการเลี้ยวของรถคาร์ท อ่านจากกล้องของเกม"
+
+msgctxt "UI_MENU_WHEEL_FFB_BUMPS"
+msgid "Bumps and hits"
+msgstr "แรงกระแทกและการชน"
+
+msgctxt "UI_MENU_WHEEL_FFB_BUMPS_DESC"
+msgid "A thud for landings and for hitting a wall, a kart or an item."
+msgstr "แรงกระแทกเมื่อลงพื้นและเมื่อชนกำแพง รถคาร์ท หรือไอเทม"
+
+msgctxt "UI_MENU_WHEEL_FFB_RUMBLE"
+msgid "Game rumble"
+msgstr "การสั่นของเกม"
+
+msgctxt "UI_MENU_WHEEL_FFB_RUMBLE_DESC"
+msgid "The game's own vibration (items, boosts, hits, rough ground) played on the wheel."
+msgstr "การสั่นของเกม (ไอเทม บูสต์ การชน พื้นขรุขระ) เล่นบนพวงมาลัย"
+
+msgctxt "UI_MENU_WHEEL_FFB_SOFTLOCK"
+msgid "Soft lock"
+msgstr "ซอฟต์ล็อก"
+
+msgctxt "UI_MENU_WHEEL_FFB_SOFTLOCK_DESC"
+msgid ""
+"A wall at the steering lock, so a wheel set to a wider rotation stops where the game's steering "
+"does."
+msgstr ""
+"กำแพงที่มุมเลี้ยวสูงสุด เพื่อให้พวงมาลัยที่ตั้งองศาหมุนกว้างกว่าหยุดตรงจุดเดียวกับการเลี้ยวของเกม"
+
+msgctxt "UI_MENU_WHEEL_FFB_INVERT"
+msgid "Reverse force"
+msgstr "กลับทิศแรง"
+
+msgctxt "UI_MENU_WHEEL_FFB_INVERT_DESC"
+msgid ""
+"The game finds the way your wheel pushes by itself, with a short nudge in the menus after it "
+"connects. Turn this on only if the soft lock pushes past the lock instead of stopping it."
+msgstr ""
+"เกมหาทิศทางที่พวงมาลัยดันเองด้วยการกระตุกสั้นๆ ในเมนูหลังเชื่อมต่อ "
+"เปิดตัวเลือกนี้เฉพาะเมื่อซอฟต์ล็อกดันเลยขีดจำกัดแทนที่จะหยุด"
+
 msgctxt "UI_BINDS_HELP"
 msgid ""
 "Select a cell and press A or Enter, then the key, mouse button or controller button. Delete or X "
@@ -2196,6 +2569,26 @@ msgstr "ไม่มี (1:1)"
 msgctxt "UI_MENU_OV_SCALE_BILINEAR"
 msgid "bilinear"
 msgstr "bilinear"
+
+msgctxt "UI_MENU_OV_UPSCALER"
+msgid "AI upscaling"
+msgstr "อัปสเกลด้วย AI"
+
+msgctxt "UI_MENU_OV_FMT_UPSCALE"
+msgid "%s %ux%u -> %ux%u"
+msgstr "%s %ux%u -> %ux%u"
+
+msgctxt "UI_MENU_OV_FMT_3D_PCT"
+msgid "3D %.0f%%"
+msgstr "3D %.0f%%"
+
+msgctxt "UI_MENU_OV_DEFAULT"
+msgid "default"
+msgstr "ค่าเริ่มต้น"
+
+msgctxt "UI_MENU_OV_REQUESTED"
+msgid "requested"
+msgstr "ที่ขอ"
 
 msgctxt "UI_LAUNCH_SUBTITLE"
 msgid "Static recompilation for PC"

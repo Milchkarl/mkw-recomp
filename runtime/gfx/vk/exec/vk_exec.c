@@ -23,6 +23,7 @@
 #include <string.h>
 
 #include "cfg.h"
+#include "prof.h"
 #include "host.h"
 #include "nvn_api.h"
 #include "nvn_tex.h"
@@ -416,6 +417,10 @@ static void set_rt(VkExec *ex, const p_set_rt *r) {
 // 660M each split also syncs the shadow pools (~0.2 ms), ~17 splits a race frame on the replay thread, the frame's
 // critical path: 2000 against 1000, -2.8 ms a frame with the scene balanced (sp2/sp2i, 07/11/2026; on 01/11, with
 // the per-submit wait, 1000 was best: rt-w1, rt-w2).
+// A submission's first part has its own draws and minimum, MKW_SPLIT_DRAWS_FIRST (16) and MKW_SPLIT_US_FIRST (0): until
+// it goes the GPU has nothing of the frame. On build/cap/race2pl (2 players, simulated GPU, GPU idle) the GPU began
+// 3.33 ms after the replay started a big submission with 64 draws and 2000 us, 2.49 with 16 and 0 (the first 1.83 ms
+// are the uniform snapshot); with a GPU as slow as the replay each ms earlier is a ms off the frame (framesim, lagcut).
 // Inside a pass too with MKW_SPLIT_IN_PASS=1: MKW draws a race frame in long passes, and splitting only
 // between them leaves ~1-2 parts per submission. Passes load and store every attachment (clears are separate
 // commands), so the pass ends before the split and begins again after it, as the feedback restart does; an occlusion
@@ -423,33 +428,42 @@ static void set_rt(VkExec *ex, const p_set_rt *r) {
 // the splits while the game builds its next frame: race 40.0 -> 32.1 and 45.4 -> 35.3 ms with both (rt-t*). Off on the
 // submitting thread, where it did not help (rt-l2, rt-r2).
 static int split_in_pass, split_on;   // split_on: MKW_SPLIT (default 1; "ab" splits in the B blocks only)
-static int split_n = -1, split_draws, part_start;
-static uint64_t split_ns, split_ns_b, part_t0;   // split_ns_b: MKW_SPLIT_US_B, the B blocks' (MKW_AB)
+static int split_n = -1, split_n_first, split_draws, part_start, part_first;   // part_first: none of it sent yet
+static uint64_t split_ns, split_ns_b, split_ns_first, part_t0;   // split_ns_b: MKW_SPLIT_US_B, the B blocks' (MKW_AB)
 static uint64_t n_parts, n_subs, n_in_pass;
+
+// Draws before the next split may go: a submission's first part has its own count (split_n -1: not read yet).
+static int split_need(void) { return part_first && split_n > 0 ? split_n_first : split_n; }
 
 static void maybe_split(VkExec *ex) {
     if (split_n < 0) {
         split_n = cfg_int("MKW_SPLIT_DRAWS");
         if (split_n < 0) split_n = 0;
+        split_n_first = cfg_int("MKW_SPLIT_DRAWS_FIRST");
+        if (split_n_first <= 0 || split_n_first > split_n) split_n_first = split_n;
         int us = cfg_int("MKW_SPLIT_US");
         split_ns = us > 0 ? (uint64_t)us * 1000 : 0;
         int ub = cfg_get("MKW_SPLIT_US_B") ? atoi(cfg_get("MKW_SPLIT_US_B")) : us;
         split_ns_b = ub > 0 ? (uint64_t)ub * 1000 : 0;
+        int uf = cfg_int("MKW_SPLIT_US_FIRST");
+        split_ns_first = uf > 0 ? (uint64_t)uf * 1000 : 0;
         split_in_pass = rt_knob("SPLIT_IN_PASS", gfx_replay_async() ? "1" : "0");
         split_on = rt_knob("SPLIT", "1");
-        rt_log("vk: replay command buffer split every %d draws %s, parts of at least %d us%s", split_n,
+        rt_log("vk: replay command buffer split every %d draws %s, parts of at least %d us (a submission's first: %d "
+               "draws, %d us)%s", split_n,
                split_in_pass == 2 ? "(inside passes too in the B blocks)" : split_in_pass ? "(inside passes too)" : "between passes",
-               us > 0 ? us : 0, split_n ? "" : " (off)");
+               us > 0 ? us : 0, split_n_first, uf > 0 ? uf : 0, split_n ? "" : " (off)");
     }
-    if (!split_n || !RT_KNOB_ON(split_on) || (ex->in_pass && !RT_KNOB_ON(split_in_pass)) || split_draws < split_n) return;
-    uint64_t min_ns = rt_ab() ? split_ns_b : split_ns;
+    if (!split_n || !RT_KNOB_ON(split_on) || (ex->in_pass && !RT_KNOB_ON(split_in_pass)) || split_draws < split_need())
+        return;
+    uint64_t min_ns = part_first ? split_ns_first : rt_ab() ? split_ns_b : split_ns;
     if (min_ns && kern_now_ns() - part_t0 < min_ns) return;   // split_draws stays: the next draw asks again
     split_draws = 0;
     if (ex->recorded == part_start) return;
     int reopen = ex->in_pass;
     if (reopen) split_ending = 1, vk_exec_pass_end(ex), split_ending = 0, n_in_pass++;
     ex->cb = vk_sync_split();
-    part_start = ex->recorded;
+    part_start = ex->recorded, part_first = 0;
     part_t0 = kern_now_ns();
     ex->dirty = VK_EXEC_DIRTY_ALL;
     vk_exec_draw_new_cb();
@@ -460,7 +474,7 @@ static void maybe_split(VkExec *ex) {
 // A draw or dispatch recorded on the replay thread outside walk (MKW_REPLAY_PAR's serial head, vk_exec_par.c): the
 // same split check, so the head's first part goes to the GPU as early as the serial replay's.
 void vk_exec_drew(VkExec *ex) {
-    if (++split_draws >= split_n) maybe_split(ex);
+    if (++split_draws >= split_need()) maybe_split(ex);
 }
 
 // MKW_TRACE=draw: the replay's time per op (TSC ticks, the call's own handler only), logged with the parts line of
@@ -720,7 +734,7 @@ static void walk(VkExec *ex, const op_hdr *h, int depth) {
         }
         // After a draw or dispatch only: asked after every op once past split_n, the part's clock check (maybe_split)
         // took 22 % of the race's wall clock (rt-h5: 1.4 million calls of 0.36 us).
-        if (drew && ++split_draws >= split_n) {
+        if (drew && ++split_draws >= split_need()) {
             uint64_t s0 = op_timing ? plat_cycles() : 0;
             maybe_split(ex);
             if (op_timing) op_tsc[OPX_SPLIT] += plat_cycles() - s0, op_cnt[OPX_SPLIT]++;
@@ -830,7 +844,7 @@ int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t 
     dc_drop("a new submission");   // layers cleared ahead belong to the submission that cleared them
     ex->nfbl = 0;   // the previous command buffer ended with a full barrier: every image is in GENERAL
     vk_exec_frame.submits++, op_sub++;
-    split_draws = part_start = 0;
+    split_draws = part_start = 0, part_first = 1;
     part_t0 = kern_now_ns();
     x_cur = x_here_ex = ex;
     x_pos = 0;
@@ -839,7 +853,8 @@ int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t 
     if (n && rec_diff_on > 0) rec_diff_begin();
     if (n) ru_submission(ex);
     if (sd_t0) sd_b = kern_now_ns();
-    if (n) vk_mem_mirror_begin(), vk_usnap_begin(handles, n, fence);
+    if (n) vk_mem_mirror_begin(), simtrace("m0", fence, 0, 0), vk_usnap_begin(handles, n, fence);
+    if (n) simtrace("ub", fence, 0, 0);   // MKW_SIMTRACE: the mirror and uniform snapshot of the submit are made
     if (sd_t0) sd_b = kern_now_ns() - sd_b;
     if (pt_on < 0) pt_on = vk_pt_on();
     if (pt_on > 0 && n) vk_pt_submit_begin(ex->cb);

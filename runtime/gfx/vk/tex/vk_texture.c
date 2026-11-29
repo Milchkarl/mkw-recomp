@@ -203,8 +203,10 @@ void vk_texture_census(VkTexCensus *s) {
                 s->astc_bytes += bytes, s->astc_n += bytes != 0;
                 if (!e->f.astc_bc7) s->astc_rgba_bytes += bytes;
             }
-            else if (e->pub.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT))
+            else if (e->pub.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)) {
                 s->target_bytes += bytes, s->target_n += bytes != 0;
+                if (nvn_gpu_only(e->pub.addr)) s->gpu_target_bytes += bytes, s->gpu_target_n += bytes != 0;
+            }
             if (bytes && !(e->pub.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT))) {
                 VkFormat vf = e->f.vk;
                 int k = vf >= VK_FORMAT_BC1_RGB_UNORM_BLOCK && vf <= VK_FORMAT_BC1_RGBA_SRGB_BLOCK ? 0

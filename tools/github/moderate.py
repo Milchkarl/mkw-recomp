@@ -31,7 +31,6 @@ Usage: uv run tools/github/moderate.py issue N | comment N COMMENT_ID | sweep | 
 """
 
 import argparse
-import json
 import os
 import re
 import subprocess
@@ -39,6 +38,7 @@ import urllib.request
 from datetime import UTC, datetime, timedelta
 
 import classify
+import ghapi
 
 MAINTAINERS = {"OWNER", "MEMBER", "COLLABORATOR"}
 MARK = "<!-- mkw-bot:{} -->"
@@ -147,16 +147,7 @@ class GitHub:
         self.env = {**os.environ, "GH_REPO": repo}
 
     def get(self, path: str) -> object:
-        out = subprocess.run(
-            ["gh", "api", "--paginate", "--slurp", f"repos/{self.repo}/{path}"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",  # gh writes UTF-8; the locale's code page (cp1252 on Windows) cannot decode every issue text
-            check=True,
-            env=self.env,
-        ).stdout
-        pages = json.loads(out)
-        return [x for p in pages for x in p] if pages and isinstance(pages[0], list) else pages[0]
+        return ghapi.rest(f"repos/{self.repo}/{path}", env=self.env)
 
     def run(self, *args: str) -> None:
         print("  " + " ".join(a if len(a) < 60 else a[:57] + "..." for a in args))

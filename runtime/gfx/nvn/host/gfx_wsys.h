@@ -12,6 +12,8 @@ void wsys_resize(int w, int h);            // gfx_window_resize: the drawable ar
 // The display's HDR: 1 on, 0 off, -1 unknown (the window system cannot tell); with it on, SDR white (scRGB, 1.0 = 80
 // nits) and the headroom over it, 0 when unknown.
 int wsys_hdr(float *sdr_white, float *headroom);
+// The same for another SDL window (an SDL_Window *): the start screen's, before the game's window exists.
+int wsys_hdr_of(void *window, float *sdr_white, float *headroom);
 // --probe-window (gfx_window_probe.c): synthetic window events, handled on the window thread before these return.
 void wsys_probe_focus(int in);             // the window gains (1) or loses (0) the focus
 void wsys_probe_escape(void);              // Esc pressed

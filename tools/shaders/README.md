@@ -23,7 +23,7 @@
 | `pipeline_pairs.py` | `pairs.csv` as `pipeline-pairs.bin` (format 3: program keys, sha256 of control and code, and per record the alpha-test and compute flags), which the boot prewarm builds the shader libraries and every compute program's pipeline of (`runtime/gfx/vk/pipe/vk_pipe_pairs.c`); the setup's shaders step writes it into the player's folder, and its warm step writes it again when it has another format (`tools/prepare/shaderstep.py` `ensure_pairs`) | `python3 tools/shaders/pipeline_pairs.py [--shaders build/shaders] [--out build/pipeline-pairs.bin]` (seconds) |
 | `pipeline_keys.py` | Census of a `pipeline-keys.bin`: distinct programs, pairs and states, how often a program pair keeps one value of each state field, and how many pairs are one program of the game's shader archives (needs `extract.py`) | `python3 tools/shaders/pipeline_keys.py [build/pipeline-keys.bin]` (seconds) |
 | `spv_fnv.py` | Program key from the SPIR-V hashes a dump gives (`sh_<hash>.spv`) | `python3 tools/shaders/spv_fnv.py HASH...` |
-| `retry_shas.py`, `retry_failed.py` | Translates specific programs of the census again, or the failed ones with a given reason | see their header |
+| `retry_shas.py` | Translates specific programs of the census again, or with `--reason` the failed ones with a given reason, and updates `build/spirv/failed.tsv` | see its header |
 | `classify_missing.py` | Programs dumped by `MKW_SPIRV_DUMP`: whether they are in the census | `python3 tools/shaders/classify_missing.py DIR` |
 
 `nvdisasm` is neither versioned nor distributed. `sm86/spec/spec.py` (the SM86 spec) fetches what it needs; `census.py` and the checks also want

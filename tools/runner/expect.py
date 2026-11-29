@@ -82,13 +82,16 @@ def decided(e: Expect, diffs: list[float]) -> tuple[str, float, float] | None:
     return (j, mean, half) if j != "open" else None
 
 
-def ledger(run_dir: str = "build/run") -> list[str]:
-    """Every NAME.json with an expectation: started, name, range, judge; and the hit rate of the decided ones."""
+def ledger(run_dir: str | None = None) -> list[str]:
+    """Every NAME.json with an expectation (in run_dir, default paths.run_dir()): started, name, range, judge; and the
+    hit rate of the decided ones."""
     import json
     from pathlib import Path
 
+    import paths
+
     rows, n_hit, n_dec = [], 0, 0
-    for p in sorted(Path(run_dir).glob("*.json"), key=lambda q: q.stat().st_mtime):
+    for p in sorted((Path(run_dir) if run_dir else paths.run_dir()).glob("*.json"), key=lambda q: q.stat().st_mtime):
         try:
             ab = json.loads(p.read_text()).get("ab") or {}
         except (OSError, ValueError):

@@ -205,7 +205,10 @@ NVN_API(nvnDeviceGetInteger) {
     unsigned n = v180 ? sizeof devinfo_180 / sizeof *devinfo_180 : sizeof devinfo_100 / sizeof *devinfo_100;
     if (w >= n) rt_fatal("nvn: unsupported NVN device property %#x", w);
     *out = devinfo[w];
-    NVN_LOG("DeviceGetInteger %#x -> %d", w, *out);
+    // each property once: the game asks 0x4 and 0x36 thousands of times a frame, and with MKW_TRACE=gfx those lines
+    // (488 627 of them) filled a player's 64 MiB log in 5 minutes (#961)
+    static uint8_t logged[256];
+    if (w >= 256 || !__atomic_exchange_n(&logged[w], 1, __ATOMIC_RELAXED)) NVN_LOG("DeviceGetInteger %#x -> %d", w, *out);
 }
 // NVNboolean nvnDeviceRegisterFastClearColor{,i,ui}(NVNdevice *d, const T *color, NVNformat format), ...Depth(d, float):
 // fast-clear registration is an optimisation hint; "not registered" keeps the normal clear path.

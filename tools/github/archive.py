@@ -32,6 +32,7 @@ import urllib.request
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import ghapi
 import internetarchive as ia
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "adriadam10/mkw-recomp")
@@ -69,25 +70,14 @@ query($owner: String!, $name: String!, $after: String) {
 
 
 def api(path: str) -> list | dict:
-    out = subprocess.run(
-        ["gh", "api", "--paginate", "--slurp", f"repos/{REPO}/{path}"],
-        capture_output=True,
-        encoding="utf-8",
-        check=True,  # gh writes UTF-8, whatever the code page
-    ).stdout
-    pages = json.loads(out)
-    return [x for p in pages for x in p] if pages and isinstance(pages[0], list) else pages[0]
+    return ghapi.rest(f"repos/{REPO}/{path}")
 
 
 def discussions() -> list[dict]:
     owner, name = REPO.split("/")
     found, after = [], None
     while True:
-        args = ["gh", "api", "graphql", "-f", f"query={DISCUSSIONS}", "-f", f"owner={owner}", "-f", f"name={name}"]
-        if after:
-            args += ["-f", f"after={after}"]
-        page = json.loads(subprocess.run(args, capture_output=True, encoding="utf-8", check=True).stdout)
-        d = page["data"]["repository"]["discussions"]
+        d = ghapi.graphql(DISCUSSIONS, owner=owner, name=name, after=after)["repository"]["discussions"]
         found += d["nodes"]
         if not d["pageInfo"]["hasNextPage"]:
             return found

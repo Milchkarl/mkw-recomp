@@ -16,6 +16,7 @@ import subprocess
 import time
 from pathlib import Path
 
+import logread
 from paths import Run
 
 ANSWER = re.compile(r"(?:ctl|freeze): ")
@@ -33,9 +34,7 @@ def log_size(run: Run) -> int:
 
 
 def new_lines(run: Run, offset: int) -> list[str]:
-    with run.log.open("rb") as f:
-        f.seek(offset)
-        return f.read().decode(errors="replace").splitlines()
+    return [ln for ln, _ in logread.tail(run.log, offset)]
 
 
 def wait_line(run: Run, offset: int, pattern: re.Pattern[str], timeout: float) -> str | None:

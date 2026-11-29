@@ -80,6 +80,7 @@ enum { PLAT_PRIO_IDLE = -15, PLAT_PRIO_LOWEST = -2, PLAT_PRIO_BELOW_NORMAL = -1,
        PLAT_PRIO_ABOVE_NORMAL = 1, PLAT_PRIO_HIGHEST = 2, PLAT_PRIO_TIME_CRITICAL = 15 };
 void plat_thread_priority(int prio);
 void plat_thread_set_priority(PlatThread *t, int prio);
+void plat_thread_set_priority_tid(uint32_t tid, int prio);   // by host thread id (plat_thread_id); a gone thread: no-op
 int plat_thread_priority_get(void);       // the calling thread's level
 // Real time for the calling thread, 1 when it got it: one thread at a time, one that works for less than its period and
 // then sleeps (100 ms without sleeping end it). Linux only (linux.c says how); elsewhere 0 and HIGHEST is the way.
@@ -289,15 +290,17 @@ extern _Thread_local uint64_t plat_fault_ret;   // the word at the stack top: a 
 _Noreturn void plat_reexec(void);
 
 // A crash in this executable's own code (an access violation, an illegal instruction, a division by zero, a stack
-// overflow) goes to fn, which reports it and must end the process. Faults in other modules (drivers) are left to the
-// OS. The write-fault hook above runs first.
+// overflow) goes to fn, which reports it and must end the process. Faults in other modules (drivers) are left to their
+// own handlers; on Windows one nobody handles reaches fn too, with the module's file name. The write-fault hook above
+// runs first.
 typedef struct {
     const char *what;          // "access violation", "illegal instruction", ...
     uint32_t code;             // the Windows exception code or the signal number
     uintptr_t rip, offset;     // the faulting instruction, and its offset in its module
     int access;                // the data access that faulted: 0 read, 1 write, 8 execute; -1 when not an access
     uint64_t addr;             // its address when access >= 0
-    const char *module;        // where rip is: "mkw", "mkwgame" or "no module" (offset is then rip); NULL: mkw
+    const char *module;        // where rip is: "mkw", "mkwgame", "no module" (offset is then rip) or, from the
+                               // unhandled-exception filter, another module's file name ("nvoglv64.dll"); NULL: mkw
     uintptr_t ret;             // rip in no module: the word at rsp, the caller's return address after a wild call
 } PlatCrash;
 void plat_crash_hook(void (*fn)(const PlatCrash *c));
@@ -506,8 +509,15 @@ void plat_mem_info(float *used_mb, float *total_mb, float *proc_mb);
 // This process's memory in bytes: resident (the working set) and private (Windows: committed private bytes; Linux: the
 // resident anonymous pages). 0 when unknown.
 void plat_process_memory(uint64_t *resident, uint64_t *private_bytes);
+// The system's commit charge and limit in MiB (Windows: RAM plus page files, past which every commit fails even with
+// RAM free; #467, ~20 GB and no page file: "memory: commit ... failed" with 9 GB private. Linux: Committed_AS and
+// CommitLimit, enforced only in strict overcommit). 0 when unknown.
+void plat_commit_info(uint64_t *used_mib, uint64_t *limit_mib);
 // Hands the C heap's free pages back to the system after a large release of small blocks.
 void plat_heap_trim(void);
-// The C heap in bytes: in use, free inside it, and what it has mapped (all arenas); 0 when unknown (Windows).
+// The C heap in bytes: in use, free inside it, and what it has mapped (all arenas; Windows: every process heap).
 void plat_heap_stats(uint64_t *in_use, uint64_t *free_bytes, uint64_t *mapped);
+// One line on the process's committed private memory by allocation and what grew since the last call (MKW_PRIV_LOG;
+// Windows, win32_census.c); its length, 0 when there is no census (Linux).
+size_t plat_private_census(char *out, size_t cap);
 

@@ -30,3 +30,13 @@ void nvn_rs_op(const uint8_t *p);    // nvn_rec_seq.c: MKW_REC_CENSUS=seq, each 
 void nvn_rs_end(void);               // the submit's walk done: compared with the previous big submit
 void cmd_copy_view(view_t *dst, uint8_t *has, const NVNtextureView *v);
 const tex_t *cmd_tex_pin(const NVNtexture *nt);
+uint64_t cmd_pin_count(void);   // texture pins kept (MKW_PRIV_LOG)
+// nvn_cmd_copies.c: the recording copies behind command handles. by_command: keyed by command memory (a recording made
+// without control memory), released when the game adds that command memory again; otherwise by control memory.
+uint8_t *cmd_copy_flatten(const uint8_t *p, size_t n);   // the recording [p, p + n) copied into one checked block
+void cmd_copy_add(int by_command, uintptr_t lo, uintptr_t hi, uint8_t *copy);
+void cmd_copies_release(int by_command, uintptr_t lo, uintptr_t hi);
+uint64_t cmd_copy_touch(uint64_t handle, uint64_t now, const char *what);   // marked used by submission now; its bytes
+uint64_t cmd_submit_next(void);                                             // the next submission's number
+void cmd_copies_claim_async(const uint64_t *handles, uint64_t *out, int n, uint64_t now);
+void cmd_copy_set_deferred(uint64_t handle, int some);

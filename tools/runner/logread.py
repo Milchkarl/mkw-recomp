@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from collections.abc import Iterator
 from pathlib import Path
 
 OUTCOMES = {
@@ -38,6 +39,24 @@ class LogFacts:
     end_line: str | None = None
     closed: bool = False
     fatal: list[str] = field(default_factory=list)
+
+
+def tail(path: Path, offset: int = 0) -> Iterator[tuple[str, int]]:
+    """The whole lines written past byte offset, each with the offset just after it. A last line still being written
+    is left for the next call: matched half-written, a pattern missed its end (at.py), or the caller's offset moved
+    past it and lost it (memwatch.py)."""
+    try:
+        with path.open("rb") as f:
+            f.seek(offset)
+            data = f.read()
+    except FileNotFoundError:
+        return
+    pos = offset
+    for raw in data.splitlines(keepends=True):
+        if not raw.endswith(b"\n"):
+            return
+        pos += len(raw)
+        yield raw.decode(errors="replace").rstrip("\r\n"), pos
 
 
 def body(line: str) -> str:
