@@ -64,6 +64,10 @@ msgstr ""
 "Experimental: atalhos que a consola não tem, para jogar e testar mais depressa. Podem alterar o "
 "comportamento do jogo."
 
+msgctxt "UI_MENU_HACKS_LOCKED"
+msgid "Off while a mod locks it."
+msgstr "Desligado enquanto um mod o bloquear."
+
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "Turbo"

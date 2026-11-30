@@ -81,6 +81,12 @@ int frame_logic_hz(void) {
     return hz != 60 && !hz_tt && race_scene_time_trial() ? 60 : hz;
 }
 
+// The rate MKW_LOGIC_HZ set at start, time trial or not (core/hacks/lock.c reports it: it cannot change live)
+int frame_logic_hz_set(void) {
+    frame_logic_hz();
+    return hz;
+}
+
 // Game speed, for tools/run/summary.py: game seconds per real second over each window, and how often the interval
 // changed. Below 1 the game runs in slow motion. With MKW_AB, each line ends with the sums of each side in races since
 // the start (real and game seconds, seconds at 30 fps or slower), for tools/run/ab.py: two decimals cannot tell 0.9989x

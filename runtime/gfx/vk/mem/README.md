@@ -27,5 +27,5 @@ submit's copies of constant blocks.
 | `vk_mem_pooldiag.c` | Diagnostic `MKW_MEM_POOL_LABELS`: every 300 frames, per kind of pool, its shadow copies against the game's pages in RAM, and the runtime's reads of CPU_NO_ACCESS pool storage (shadow fills, texture uploads, write-backs) |
 | `vk_mem_upload.c`, `vk_headroom.c` | Upload batches, staging, deferred destruction and `vk_mem_relieve` (what to release when an allocation does not fit); new VMA blocks on another thread; `vk_vram_full`, the driver's count past its budget (the menu's note under Internal resolution) |
 | `vk_mem_uptime.c` | Diagnostic `MKW_UPLOAD_TIME`: GPU time of each upload batch, with what it carried |
-| `vk_usnap.c` | Constant blocks copied when recording of the submit starts, so the game can rewrite them afterwards |
-| `vk_usnap_take.c`, `vk_usnap_int.h` | `MKW_USNAP_AT_SUBMIT`: that copy taken at submit, on the game thread, and handed to the replay in order |
+| `vk_usnap.c` | Constant blocks copied when recording of the submit starts, so the game can rewrite them afterwards; with `MKW_USNAP_SSBO` / `MKW_USNAP_VBUF` also storage and vertex buffers of the game's per-frame ring |
+| `vk_usnap_take.c`, `vk_usnap_int.h` | `MKW_USNAP_AT_SUBMIT`: that copy taken at submit, on the game thread (a held submission: when the queue order fills in its ops), carried by the replay item and handed to its recording |

@@ -64,6 +64,10 @@ msgstr ""
 "Експериментально: скорочення, яких немає на консолі, щоб грати й тестувати швидше. Вони можуть "
 "змінити поведінку гри."
 
+msgctxt "UI_MENU_HACKS_LOCKED"
+msgid "Off while a mod locks it."
+msgstr "Вимкнено, поки мод це блокує."
+
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "Турбо"

@@ -319,6 +319,10 @@ static VkDescriptorBufferInfo ssbo_info(VkExec *ex, int st, const GfxShaderRes *
         // to the size in c0 (the HUD's text VS reads 64-byte glyph records, one per instance, from a binding of 0x100
         // bytes: past the fourth they read zero).
         uint64_t size = written && b->size ? b->size + lead : 0;
+        // MKW_USNAP_SSBO: a small buffer the shader only reads, from the submission's snapshot (vk_usnap.c)
+        if (!written && !ubo && b == &ex->ssbo[st][slot] && b->size && b->size <= vk_usnap_ssbo_max() &&
+            vk_usnap_find(b->addr - lead, b->size + lead, align, &bi))
+            return bi;
         if (bind_range(ex, b->addr - lead, size, align, max, ubo ? VK_MUSE_UBO : VK_MUSE_SSBO,
                        written, &bi)) {
             if (written && bi.buffer != VK_NULL_HANDLE) note_written(ex, b->addr - lead, bi.range);

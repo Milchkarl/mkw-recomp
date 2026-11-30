@@ -34,6 +34,34 @@ static int64_t nspilled;    // frz_lock: pages spilled now
 static volatile int64_t counts[4];   // pages spilled, of them all zero, filled by an access, filled by a thaw
 static uint8_t buf[FILL_PAGES * PAGE];   // frz_lock
 
+// The file grows on the executable's volume, which can be the system disk with the game on another (#806: 1.8 GB free
+// on / with the game on an external drive, the desktop warning of 0 MiB): it stops growing while less than RESERVE
+// is free there (2 GiB), and the pages that would need a new slot stay in RAM. Checked once per STEP of growth.
+#define STEP (16ull << 20)
+static uint64_t reserve = 2048ull << 20;   // frz_lock
+static int64_t room;   // frz_lock: bytes the file may grow before the next check
+static int full;       // frz_lock: the last check found the volume below the reserve
+
+void mem_spill_reserve(uint64_t bytes) {
+    plat_mutex_lock(&frz_lock);
+    reserve = bytes, room = 0;
+    plat_mutex_unlock(&frz_lock);
+}
+
+static int grow_ok_locked(void) {
+    if (room > 0) return 1;
+    int64_t free = plat_file_fs_free(file);
+    int was = full;
+    full = free >= 0 && (uint64_t)free < reserve + STEP;
+    if (full != was)
+        rt_log(full ? "mem: spill file stops growing: %lld MiB free on its volume (keeps %llu MiB free)"
+                    : "mem: spill file grows again: %lld MiB free on its volume (keeps %llu MiB free)",
+               (long long)(free >> 20), (unsigned long long)(reserve >> 20));
+    if (full) return 0;
+    room = (int64_t)STEP;
+    return 1;
+}
+
 int mem_spill_on(void) {
     if (on >= 0) return on;
     on = 0;
@@ -109,8 +137,8 @@ static int spill_run_locked(uint64_t a, uint64_t b) {
             *s = 0, zeros++;   // a slot it had stays unused: the file may hold a stale copy there, never read
             continue;
         }
-        if (!*s) *s = ++nslots;
-        if (plat_file_pwrite(file, src, PAGE, (uint64_t)(*s - 1) * PAGE) != (int64_t)PAGE) {
+        if (!*s && grow_ok_locked()) *s = ++nslots, room -= (int64_t)PAGE;
+        if (!*s || plat_file_pwrite(file, src, PAGE, (uint64_t)(*s - 1) * PAGE) != (int64_t)PAGE) {
             if (!plat_mem_protect(a, b - a, PLAT_PROT_RW)) rt_fatal("memory: undoing a spill at %#llx failed",
                                                                    (unsigned long long)a);
             memset(trapped + a / PAGE, 0, (b - a) / PAGE);

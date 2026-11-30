@@ -2020,6 +2020,22 @@ static void steam_keyboard(void) {
     rt_log("launcher: Steam's on-screen keyboard for text fields (%s)", why);
 }
 
+static SDL_Renderer *launcher_create_renderer(SDL_Window *win) {
+    const char *requested = SDL_GetHint(SDL_HINT_RENDER_DRIVER);
+    if (requested && *requested) return SDL_CreateRenderer(win, nullptr);
+
+#ifdef _WIN32
+    return SDL_CreateRenderer(win, nullptr);   // Direct3D 11, as every release so far: the bug below is Linux's EGL
+#else
+    // The default OpenGL renderer can initialize but fail to present (EGL_BAD_SURFACE on GNOME Wayland, #989).
+    // Prefer Vulkan, but let SDL choose another renderer so the launcher can still show GPU diagnostics.
+    SDL_Renderer *ren = SDL_CreateRenderer(win, "vulkan");
+    if (ren) return ren;
+    rt_log("launcher: Vulkan renderer unavailable (%s); trying SDL default", SDL_GetError());
+    return SDL_CreateRenderer(win, nullptr);
+#endif
+}
+
 static bool open_window(void) {
     // MKW_BACKGROUND_WINDOW=1 (agents' shots, never the player's default): the runs' app id, which the KWin rule opens
     // minimized and without focus (tools/run/kwin-rule.sh), as gfx_window_sdl.c does for the game's window.
@@ -2064,13 +2080,14 @@ static bool open_window(void) {
     L.win = SDL_CreateWindow("Mario Kart World", w, h, f);
     if (L.win) app_icon_set(L.win);
     settings_hdr_window(L.win);   // the Screen tab's HDR rows ask this window's display
-    L.ren = L.win ? SDL_CreateRenderer(L.win, nullptr) : nullptr;
+    L.ren = L.win ? launcher_create_renderer(L.win) : nullptr;
     if (!L.ren) {
         snprintf(L.no_window, sizeof L.no_window, "The start screen's window cannot open (%.200s), and the game files are "
                  "not set up or not where the setup left them", SDL_GetError());   // else the game starts (no_window)
         rt_log("launcher: no window: %s", SDL_GetError());
         return false;
     }
+    rt_log("launcher: SDL video %s, renderer %s", SDL_GetCurrentVideoDriver(), SDL_GetRendererName(L.ren));
     SDL_SetRenderVSync(L.ren, 1);
     // under 960 x 540 the column and the pages' two panes no longer fit side by side
     // (never above the window it opened with: a minimum past the screen would push it out again)

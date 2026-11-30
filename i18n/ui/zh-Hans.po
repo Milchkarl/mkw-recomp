@@ -62,6 +62,10 @@ msgid ""
 "change how the game behaves."
 msgstr "实验功能：主机上没有的捷径，用于更快地游玩和测试。可能会改变游戏的运行方式。"
 
+msgctxt "UI_MENU_HACKS_LOCKED"
+msgid "Off while a mod locks it."
+msgstr "模组锁定期间关闭。"
+
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "加速"

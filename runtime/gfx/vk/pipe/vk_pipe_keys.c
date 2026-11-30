@@ -650,6 +650,10 @@ static void warm_builder(void *arg) {
 // A mark next to the keys while the boot builds them, naming the GPU and driver. One left by a start that died there
 // (a driver that crashes on one of these pipelines would kill every start) skips the prewarm on that GPU and driver
 // from then on: the pipelines are built as the game draws them. Another driver tries again. (NX2navi's idea.)
+// The mark counts the starts that died there in a row (its second line, `died N`) and the prewarm is skipped from the
+// second: a start closed from outside during the long first prewarm leaves the same mark a crash does, and with one
+// death a Steam Deck skipped it in 25 of the next 36 starts (#983). A crashing driver costs one more start.
+#define PREWARM_DEATHS 2
 static int prewarm_mark(char *path, size_t cap) {
     const VkPhysicalDeviceProperties *p = &vk_ctx()->props;
     char who[320];
@@ -659,15 +663,27 @@ static int prewarm_mark(char *path, size_t cap) {
     if (dot) snprintf(dot, cap - (size_t)(dot - path), ".prewarm");
     uint64_t n = 0;
     char *old = (char *)plat_file_read(path, &n);
-    int same = old && n == strlen(who) && !memcmp(old, who, n);
+    size_t wl = strlen(who);
+    int died = 0;   // a mark of this GPU and driver without the count (before #983) is one death
+    if (old && n >= wl && !memcmp(old, who, wl)) {
+        char tail[32] = {0};
+        memcpy(tail, old + wl, n - wl < sizeof tail - 1 ? n - wl : sizeof tail - 1);
+        if (sscanf(tail, "died %d", &died) != 1 || died < 1) died = 1;
+    }
     free(old);
-    if (same) {
-        rt_log("vk_pipeline: prewarm skipped: the last start died building pipelines on this GPU and driver (%s)", path);
+    if (died >= PREWARM_DEATHS) {
+        rt_log("vk_pipeline: prewarm skipped: the last %d starts died building pipelines on this GPU and driver (%s; "
+               "delete it to try the prewarm again)", died, path);
         return 0;
     }
-    if (!plat_file_write_atomic(path, who, strlen(who))) rt_log("vk_pipeline: cannot write %s", path);
+    if (died) rt_log("vk_pipeline: prewarm: the last start died or was closed while it built pipelines; trying again");
+    char buf[sizeof who + 32];
+    int len = snprintf(buf, sizeof buf, "%sdied %d\n", who, died + 1);
+    if (!plat_file_write_atomic(path, buf, (size_t)len)) rt_log("vk_pipeline: cannot write %s", path);
     return 1;
 }
+
+static void prewarm_unmark(const char *mark) { plat_file_delete(mark); }   // the boot got through the prewarm
 
 static void prewarm_run(void) {
     const char *gpu = rt_config()->gpu;
@@ -696,7 +712,7 @@ static void prewarm_run(void) {
     pairs_prewarm();   // vk_pipe_pairs.c: every program pair of the game copy, before the records of earlier runs
     if (!K.file_n) {
         rt_log("vk_pipeline: prewarm: no pipeline keys (%s)", K.path);
-        plat_file_delete(mark);
+        prewarm_unmark(mark);
         return;
     }
     t0 = now_ms();
@@ -706,7 +722,7 @@ static void prewarm_run(void) {
     const GfxShader **sh = calloc(2 * n, sizeof *sh);
     if (!ids || !sh) {
         free(ids), free(sh);
-        plat_file_delete(mark);
+        prewarm_unmark(mark);
         return;
     }
     for (size_t i = 0; i < n; i++) {
@@ -813,7 +829,7 @@ static void prewarm_run(void) {
         for (size_t j = 0; j < u; j++)
             if (sh[j]) gfx_shader_spirv_keep(sh[j]);
     free(ids), free(sh);
-    plat_file_delete(mark);   // the boot got through: a stall above left the rest to the background, not a crash
+    prewarm_unmark(mark);   // the boot got through: a stall above left the rest to the background, not a crash
 }
 
 // The release after both prewarms: the records' builds read quietly too, so their shaders' SPIR-V goes as well. The

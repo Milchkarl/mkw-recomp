@@ -19,12 +19,14 @@
 #include "platform.h"
 
 #include "renhdrum_host.h"
+#include "wheel.h"
 #include "win32_int.h"
 
 // ---- process
 
 void plat_exit(int code) {
     renhdrum_shutdown();   // RenHDrum's worker and the DualSense's haptics stream must stop before ExitProcess (no atexit runs)
+    wheel_ffb_shutdown();  // and a racing wheel's forces: a wheel left under force pulls on after the game (wheel_ffb.c)
     fflush(stdout);
     fflush(stderr);
     ExitProcess((UINT)code);
@@ -150,6 +152,7 @@ void plat_file_close(PlatFile *f) {
 }
 
 PlatFile *plat_file_scratch(const char *dir) { return (void)dir, NULL; }   // memory_spill.c is Linux only for now
+int64_t plat_file_fs_free(PlatFile *f) { return (void)f, -1; }
 
 int64_t plat_file_pread(PlatFile *f, void *buf, uint32_t n, uint64_t off) {
     static __thread HANDLE ev;

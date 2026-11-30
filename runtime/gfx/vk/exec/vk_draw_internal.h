@@ -45,6 +45,7 @@ typedef struct {
     void *vpool[17];
     NVNbufferRange vin[16];              // the ranges they were resolved from, under vk_mem_gen vgen
     uint32_t vin_used;                   // the streams of vin that were read (the others were bound to zeros)
+    uint32_t vsnap;                      // the streams bound from the uniform snapshot (MKW_USNAP_VBUF): never reused
     uint64_t vgen;
     int vb_valid;
     uint8_t support[SUPPORT_BYTES];      // last support buffer and where it lives

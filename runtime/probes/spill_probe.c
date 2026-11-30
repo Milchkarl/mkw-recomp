@@ -2,7 +2,8 @@
 // runtime's own guest memory, pages with a pattern and all-zero ones. Each step checks every byte: spilled, the RAM is
 // given back; read back on this thread (faults, the fill ahead); a write into a spilled page keeps the page's other
 // bytes; a thaw (mem_thaw) fills what it covers; four threads read their quarters at once; spilled twice, the same
-// bytes come back.
+// bytes come back; on a volume with less free than the reserve (#806), pages that need a new slot in the file stay in
+// RAM and those that have one still spill.
 #include <stdio.h>
 
 #include "host.h"
@@ -85,6 +86,15 @@ int probe_spill(void) {
     uint64_t bad = 0;
     for (int i = 0; i < 4; i++) plat_thread_join(t[i]), bad += parts[i].bad;
     expect(bad == 0 && spilled_now() == 0, "four threads read their quarters at once");
+
+    uint64_t b = mem_runtime_alloc(SIZE, "spill probe 2");
+    if (!b) return printf("probe-spill: no guest memory\n"), 1;
+    for (uint64_t o = 0; o < SIZE; o++) ((uint8_t *)(uintptr_t)b)[o] = want(o);
+    mem_spill_reserve(UINT64_MAX / 4);   // more than any volume has free
+    expect(spill(b) == 0 && check(b, 0, SIZE) == 0, "a nearly full volume: new pages stay in RAM, every byte kept");
+    expect(spill(a) == SIZE && check(a, 0, SIZE) == 0, "a nearly full volume: pages with a slot still spill and fill");
+    mem_spill_reserve(2048ull << 20);
+    expect(spill(b) == SIZE && check(b, 0, SIZE) == 0, "with room again, the new pages spill and fill");
 
     int64_t s[5];
     mem_spill_stats(s);

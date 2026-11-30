@@ -1,5 +1,6 @@
-// mkw-recomp native plugin API, version 4 (version 1; a mod's settings and its options page in 2; images in 3; the pad
-// filter, the menu and the shown picture in 4). The one header a plugin includes; it links against nothing of mkw-recomp.
+// mkw-recomp native plugin API, version 6 (version 1; a mod's settings and its options page in 2; images in 3; the pad
+// filter, the menu and the shown picture in 4; an overlay's triangles, textures and input in 5; the in-game menu's
+// settings for a plugin's own page in 6). The one header a plugin includes; it links against nothing of mkw-recomp.
 //
 // A plugin is a shared library (.so on Linux, .dll on Windows) in mods/<mod>/plugin/ of the game folder. The runtime
 // loads it at start when the player has the mod enabled (the Mods page, or `--mod <name>` / MKW_MODS), before the game
@@ -24,7 +25,7 @@
 extern "C" {
 #endif
 
-#define MKW_PLUGIN_API_VERSION 4
+#define MKW_PLUGIN_API_VERSION 6
 
 // The start of the runtime's guest CPU state; ABI-stable for every API version (the runtime checks it at build time).
 // Arguments in x[0..7], the result in x[0], the return address in x[30].
@@ -40,6 +41,60 @@ typedef void (*MkwGuestFn)(MkwCpu *c);
 // reading a guest structure costs nothing.
 static inline void *mkw_guest_ptr(uint64_t guest) { return (void *)(uintptr_t)guest; }
 
+// ---- version 5: a plugin's overlay drawn by the plugin's own UI code (triangles and textures) and its input.
+//
+// The runtime draws what the plugin laid out: lists of textured, coloured triangles in the layout every immediate-mode
+// UI library produces (Dear ImGui's ImDrawVert / ImDrawIdx / ImDrawCmd, Nuklear's and microui's the same after a copy).
+// The plugin brings its own fonts as a texture (texture_create), so its text looks the same on every runtime, and the
+// runtime's UI library is no part of this ABI.
+typedef struct MkwDrawVert {
+    float x, y;             // pixels of the picture, origin top left
+    float u, v;             // 0..1 in the command's texture
+    uint32_t col;           // the bytes R, G, B, A in memory (0xAABBGGRR as a number); straight alpha
+} MkwDrawVert;
+typedef struct MkwDrawCmd {
+    float clip[4];          // x0, y0, x1, y1 in pixels: nothing is drawn outside
+    uint32_t texture;       // texture_create's handle. Every command has one: plain colour samples a white texel
+    uint32_t vtx_offset;    // added to each index
+    uint32_t idx_offset;    // the first index, in MkwDrawList.idx
+    uint32_t idx_count;     // a multiple of 3
+} MkwDrawCmd;
+typedef struct MkwDrawList {
+    const MkwDrawVert *vtx;
+    const uint16_t *idx;
+    const MkwDrawCmd *cmd;  // drawn in order
+    uint32_t n_vtx, n_idx, n_cmd;
+} MkwDrawList;
+
+// What the player did since the overlay's last frame, while it has the input (overlay_capture).
+enum {   // MkwInputEvent.type
+    MKW_EV_KEY,             // code: the key's USB HID usage (SDL's scancode: A is 4, Enter 40, Esc 41); down, repeat, mods
+    MKW_EV_TEXT,            // text: one character the keyboard typed, UTF-8, NUL-terminated (with MKW_CAPTURE_TEXT)
+    MKW_EV_MOUSE_POS,       // x, y: pixels of the picture
+    MKW_EV_MOUSE_BUTTON,    // code: 0 left, 1 right, 2 middle, 3 back, 4 forward; down; x, y
+    MKW_EV_MOUSE_WHEEL,     // x, y: notches, up and right positive
+    MKW_EV_FOCUS,           // down: 1 the window got the keyboard, 0 it lost it (every key is up)
+};
+enum { MKW_MOD_SHIFT = 1, MKW_MOD_CTRL = 2, MKW_MOD_ALT = 4 };   // MkwInputEvent.mods
+typedef struct MkwInputEvent {
+    uint8_t type, down, repeat, mods;
+    uint32_t code;
+    float x, y;
+    char text[8];
+} MkwInputEvent;
+
+enum {   // MkwOverlay.flags
+    MKW_OV_INPUT = 1,       // this drawing has the input this frame: events and pad are set
+    MKW_OV_MENU = 2,        // the runtime's menu or number pad is open over the overlay and has the input meanwhile
+};
+enum {   // overlay_capture flags
+    MKW_CAPTURE_INPUT = 1,  // the pad, the keyboard and the mouse go to the overlay; the game reads idle input
+    MKW_CAPTURE_TEXT = 2,   // with it: the keyboard also types (MKW_EV_TEXT; the system's input method is on)
+};
+enum { MKW_TEXTURE_NEAREST = 1 };   // texture_create flags: not filtered when scaled
+
+struct MkwPad;
+
 // What a plugin's overlay drawing gets each frame (overlay_set). Pixels of the window's picture, origin top left.
 // Colours are 0xRRGGBBAA. The text is the runtime menu's font, UTF-8.
 typedef struct MkwOverlay {
@@ -50,6 +105,27 @@ typedef struct MkwOverlay {
     void (*rect)(float x0, float y0, float x1, float y1, uint32_t rgba, float rounding);   // filled
     void (*text)(float x, float y, uint32_t rgba, const char *utf8);
     void (*text_size)(const char *utf8, float *w, float *h);
+
+    // ---- version 5 (each is there when size reaches it)
+    uint32_t flags;         // MKW_OV_*
+    float dt;               // seconds since the overlay's last frame, 0.0001 to 0.1
+    // Draws the lists in order, over what this drawing drew so far (rect and text too). The runtime copies them before
+    // it returns. A command that reaches outside its list or names no texture of the plugin's is left out.
+    void (*triangles)(const MkwDrawList *lists, int n);
+    // With MKW_OV_INPUT: the events in the order they came, event_size bytes each (sizeof(MkwInputEvent) of the
+    // runtime), and player 1's pad now as input_filter sees it before any filter (NULL without a pad). The runtime's
+    // until this call returns.
+    const MkwInputEvent *events;
+    uint32_t n_events, event_size;
+    const struct MkwPad *pad;
+    // The game's own picture of this very frame, before the menu, the notices and every overlay are drawn over it
+    // (overlay_picture): a texture for this frame's commands only, picture_w x picture_h pixels, opaque. 0 when no
+    // drawing asked for it, and on an HDR display (the picture is not sRGB there): draw a placeholder then.
+    uint32_t picture;
+    int picture_w, picture_h;
+    // Where the runtime's own display at the top right is this frame (the FPS line, or the performance panel: F10),
+    // x0, y0, x1, y1 in pixels; all 0 when it is off. It is drawn over the overlay: keep clear of it.
+    float perf[4];
 } MkwOverlay;
 
 typedef void (*MkwOverlayFn)(const MkwOverlay *o, void *user);
@@ -71,6 +147,62 @@ typedef struct MkwPad {
 } MkwPad;
 typedef void (*MkwPadFn)(MkwPad *pad, void *user);
 typedef void (*MkwFrameFn)(const uint8_t *rgba, int width, int height, int row_bytes, void *user);
+
+// ---- version 6: the in-game menu's settings, for a plugin's own page
+// The runtime's settings tabs (Screen, Graphics, Sound, Controls, General, Advanced, Hacks; not the mods' tabs),
+// replayed row by row by the same code as its menu: labels in the menu language, lists built from the machine (graphics
+// cards, window sizes, networks, languages), rows greyed out by the same rules, in the menu's order. A plugin draws
+// them its own way and changes them with settings_set, which does what the menu's row does.
+enum {   // MkwSettingRow.kind
+    MKW_SET_GROUP = 1,   // a group heading (label)
+    MKW_SET_TEXT,        // a paragraph (label); flags WARNING: a warning
+    MKW_SET_TOGGLE,      // value "1" while the row shows On, else "0"; set "0" / "1"
+    MKW_SET_CHOICE,      // n_choices values / names, current (-1: the value is not in the list), def (-1: none);
+                         // set one of choice_values ("" is the automatic choice, when the list has it)
+    MKW_SET_SLIDER,      // num in lo..hi by step, shown with fmt (printf, one double); with flags AUTO an automatic
+                         // value below lo: value "" and num lo - step while it is on, auto_start where a step right
+                         // from it goes; set a number (put in lo..hi, on a step), or "" for the automatic value
+    MKW_SET_BUTTON,      // an action (value_text: its result, "" none); set "press"
+    MKW_SET_INFO,        // shown only (label, value_text, note). id "##bind_header": the binding rows' column titles
+                         // in cells[0..2]
+    MKW_SET_BIND,        // a binding row: label, cells[3] (key 1, key 2, controller), cell_enabled[3];
+                         // set "capture:N" (the runtime takes the next key or button, 5 s at most) or "clear:N".
+                         // While a row captures, the drawing gets no key press, text or click and no pad (buttons
+                         // held then stay hidden until released): the press is the runtime's
+};
+#define MKW_SETF_DISABLED 0x01   // greyed out (an environment variable or a rule; note says why); set is refused
+#define MKW_SETF_ENV      0x02   // set by an environment variable
+#define MKW_SETF_RESTART  0x04   // takes effect at the next start
+#define MKW_SETF_DEFAULT  0x08   // the value is the default
+#define MKW_SETF_INDENT   0x10   // drawn indented under the row before (the Quality preset's rows)
+#define MKW_SETF_WARNING  0x20   // TEXT: a warning; other rows: note is a warning
+#define MKW_SETF_AUTO     0x40   // SLIDER: has an automatic value (below lo)
+#define MKW_SETF_CAPTURE  0x80   // BIND: capturing now, cell capture_cell
+#define MKW_SETF_DIM      0x100  // the row's tab is drawn dim in the menu (Advanced, Hacks): for testing
+
+typedef struct MkwSettingRow {
+    uint32_t size;            // sizeof(MkwSettingRow) of the runtime
+    uint32_t kind;            // MKW_SET_*
+    uint32_t flags;           // MKW_SETF_*
+    int32_t  capture_cell;    // BIND with CAPTURE: the cell being captured; else -1
+    const char *id;           // stable: the cfg key ("MKW_FULLSCREEN"), a binding ("BIND_A") or an action
+                              // ("##autoset", "##reset"); NULL for GROUP and TEXT
+    const char *label;        // localised, UTF-8
+    const char *desc;         // the description (the menu's right pane), may be NULL
+    const char *note;         // a line under the row ("in use: VSync", why it is greyed out, a download's progress,
+                              // "after restart" of an engine), may be NULL
+    const char *value;        // the raw value ("" automatic / unset)
+    const char *value_text;   // the value as the menu shows it
+    int32_t  n_choices, current, def, pad0;
+    const char *const *choice_values;
+    const char *const *choice_names;
+    double   num, lo, hi, step, auto_start;
+    const char *fmt;          // SLIDER: printf with one double ("%.0f %%"); else NULL
+    const char *cells[3];     // BIND: the cells' text ("" none); NULL for the other kinds
+    int32_t  cell_enabled[3], pad1;
+} MkwSettingRow;
+
+typedef void (*MkwSettingFn)(const MkwSettingRow *row, void *user);
 
 typedef struct MkwPluginApi {
     uint32_t size;      // sizeof(MkwPluginApi) of the runtime: a field is there when its offset is below size
@@ -165,7 +297,8 @@ typedef struct MkwPluginApi {
     // so a button the plugin takes opens nothing else, and a pad it empties is an idle pad for the game. It does not
     // wait and runs no guest code. One filter per plugin, in load order. Only from mkw_plugin_init; 1 done, 0 refused.
     int (*input_filter)(MkwPadFn filter, void *user);
-    // Opens (1) or closes (0) the runtime's in-game menu, as F1 does. Any thread.
+    // Opens (1) or closes (0) the runtime's in-game menu, as F1 does (while a plugin holds the menu, version 6
+    // menu_redirect, opening calls that plugin instead). Any thread.
     void (*menu_open)(int open);
     // The next shown frame as the player sees it (the game's picture with the menu, notices and overlays; sRGB also on
     // an HDR display), scaled down to fit max_w x max_h (not up), RGBA8 with opaque alpha: cb(rgba, width, height,
@@ -187,7 +320,92 @@ typedef struct MkwPluginApi {
     // Ends the game as the menu's Quit and the window's close button do: the plugins' on_exit, the saves finished,
     // the pipeline cache written, then the process ends. Returns at once; also while suspended. Any thread.
     void (*quit)(void);
+
+    // ---- version 5: textures, the input, the game's picture and the faults of a plugin's overlay
+    // An image of the plugin's for its overlay's triangles: width x height pixels (1..8192), RGBA8 with straight
+    // alpha, rows row_bytes apart (at least width * 4); the pixels are copied. Returns its handle, 0 when refused (a
+    // size out of range, 64 textures already, no memory). The present thread never waits for it: the pixels go to the
+    // GPU in the command buffer of the next shown frame, and a command may name the texture from that frame on (one
+    // that names it earlier, or after its end, is left out). texture_update replaces all its pixels (the same size)
+    // the same way; 1 done, 0 not a handle. texture_destroy ends it; its place is free again a few frames later, once
+    // no frame in flight samples it. Any thread.
+    uint32_t (*texture_create)(int width, int height, const uint8_t *rgba, int row_bytes, int flags);
+    int (*texture_update)(uint32_t texture, const uint8_t *rgba, int row_bytes);
+    void (*texture_destroy)(uint32_t texture);
+    // flags MKW_CAPTURE_*: the drawing (one that overlay_show has on) takes the input, as the runtime's menu does:
+    // the game goes on and reads an idle pad, keyboard and mouse for every player, the mouse cursor is free, the
+    // runtime's own pad shortcuts are off, and each of the drawing's frames gets the events and the pad
+    // (MkwOverlay.events, .pad). Every key goes to the drawing, Esc and Tab too; only F1 (the runtime's menu, which
+    // then has the input until it closes: MKW_OV_MENU), F10 and the window's own keys stay the runtime's. flags 0
+    // gives the input back: the game reads nothing until every button is released, so the press that closed the
+    // overlay does not reach it. overlay_show(draw, 0) and a fault in the drawing give it back too. One drawing at a
+    // time; 1 done, 0 refused (another one has it, or the drawing is not shown). Any thread.
+    int (*overlay_capture)(MkwOverlayFn draw, int flags);
+    // 1 while the key (its USB HID usage, as MKW_EV_KEY's code: Tab is 43, left Shift 225) is held and the window has
+    // the keyboard: for a plugin's keyboard shortcut that opens its overlay, asked from its pad filter. The game
+    // reads the same key unless the filter empties the pad. Any thread.
+    int (*key_state)(int code);
+    // A fault in a plugin's overlay drawing (an access violation, an illegal instruction, a division by zero) ends
+    // that drawing, not the game: the runtime leaves its frame out, turns it off for good, gives its input back and
+    // logs where it faulted. on_fault's cb(user) then runs once on the present thread, so the plugin can tell its
+    // other half (cb may be NULL: nothing is told). Not covered: a stack overflow, a wait that never ends, memory
+    // the drawing spoiled before it faulted, and the plugin's own threads. Only from mkw_plugin_init; 1 done.
+    int (*overlay_on_fault)(MkwOverlayFn draw, void (*cb)(void *user), void *user);
+    // max_height > 0: while the drawing is shown, each frame's game picture is copied on the GPU, scaled down to at
+    // most that many lines (never up; 16..8192), before anything is drawn over it, and the drawing gets it as
+    // MkwOverlay.picture: the live game inside a box of the overlay's page. One blit per shown frame while it is on,
+    // nothing otherwise: turn it on when the page opens and off (0) when it closes. 1 done, 0 refused. Any thread.
+    int (*overlay_picture)(MkwOverlayFn draw, int max_height);
+
+    // ---- version 6: the in-game menu's settings, for a plugin's own page (MkwSettingRow above)
+    // The core tabs' localised names into names[0..max-1]; returns how many there are (7), always in this order:
+    // 0 Screen, 1 Graphics, 2 Sound, 3 Controls, 4 General, 5 Advanced, 6 Hacks (a later version only appends). The
+    // strings are the runtime's. Any thread.
+    int (*settings_tabs)(const char **names, int max);
+    // Replays tab (0..count-1) row by row into cb(row, user): the strings and lists of a row hold during its cb only.
+    // Only from an overlay drawing's callback (the present thread); a cb must not call settings_rows itself (a
+    // settings_set from it is queued for the next frame). 0 done, -1 a bad tab or not from a drawing.
+    int (*settings_rows)(int tab, MkwSettingFn cb, void *user);
+    // Changes the row id of tab as the menu's row does (MkwSettingRow.kind says what value takes), with what follows
+    // it in the menu (the Quality preset sets its four rows, Best settings and Undo, a library's download, a
+    // controller moved up). From a drawing's callback: at once, 0 done (also when it was the value already), -1 no
+    // such row, greyed out or a value the row does not take. From any other thread: queued and applied at the start
+    // of the next shown frame of the overlay; 0 queued, -1 the queue is full. mkw.ini is written about 400 ms after
+    // the last change, and at once when the drawing is hidden or gives the input back.
+    // The Advanced tab's "##reset" button refuses "press": the plugin asks the player, then settings_confirm_reset.
+    int (*settings_set)(int tab, const char *id, const char *value);
+    // Every setting back to its default, as the menu's confirmed "Reset all settings to defaults"; the plugin asked
+    // the player first. 0 done (queued as settings_set when not from a drawing).
+    int (*settings_confirm_reset)(void);
+    // NULL, or the menu's localised "could not save settings" while the last write of mkw.ini failed. Any thread.
+    const char *(*settings_status)(void);
+    // The plugin holds the in-game menu: while open is set, the runtime's menu never opens. Whatever would open it
+    // (F1, Esc with nothing else having the input, the pad's menu shortcut, any plugin's menu_open(1)) calls
+    // open(user) instead and does nothing else; what open returns (1 its page was shown) is only logged. F1 while the
+    // plugin's page has the input calls it too (the plugin may close its page then). Called on the thread that saw
+    // the key or the pad (the window's, or a game thread reading the input) or that called menu_open: it must not
+    // wait; overlay_show and overlay_capture may be called from it. A plugin whose overlay drawing faulted keeps the
+    // menu: open is still called (it can show its page elsewhere). Setting it while the runtime's menu is open closes
+    // that menu; a menu still open (Esc in it, Continue) closes as before. The performance overlay (F10, L3 + R3) and
+    // the window's keys (F11) stay the runtime's. open NULL gives the menu back. With several plugins, the first
+    // holder in load order gets the call. Any thread.
+    void (*menu_redirect)(int (*open)(void *user), void *user);
+    // locked 1 (e.g. a session the plugin wants fair): the runtime ignores the hacks that can be used to cheat, whatever
+    // mkw.ini or the environment says: turbo runs at speed 1 (F2 inert, "on" and "until" too), freeze keys are inert
+    // (F3 / F4; a frozen game goes on), and the input script plays nothing (MKW_INPUT_SCRIPT, and so MKW_QUICK_RACE's
+    // presses and MKW_CTL's). Its menu greys out Turbo, Turbo speed, Same randomness and Freeze keys with a note
+    // (settings_rows: DISABLED, set refused). The other hacks are left as they are. Returns the MKW_HACK_* that are
+    // on and apply at start only, so no lock can undo them this run: MKW_HACK_SEED (MKW_SEED: the game's generators
+    // were seeded from it) and MKW_HACK_LOGIC_HZ (MKW_LOGIC_HZ other than 60: the game steps at that rate); the
+    // plugin can refuse its session then. The other bits are never returned. locked 0: as the settings say again;
+    // returns 0. Any thread, as often as wanted (idempotent; the log says only what changed).
+    int (*hacks_lock)(int locked);
 } MkwPluginApi;
+
+enum {   // hacks_lock's result bits (it returns SEED and LOGIC_HZ only; the others name the hacks for completeness)
+    MKW_HACK_TURBO = 1, MKW_HACK_FREEZE = 2, MKW_HACK_INPUT_SCRIPT = 4, MKW_HACK_SEED = 8, MKW_HACK_CLASSIC = 16,
+    MKW_HACK_LOGIC_HZ = 32, MKW_HACK_UNLOCK_ALL = 64, MKW_HACK_QUICK_RACE = 128, MKW_HACK_SKIP_MOVIES = 256,
+};
 
 // Exported by the plugin. api_version is the runtime's (api->version); size tells which fields exist. Return 0 to stay
 // loaded; anything else declines (an unsupported game build, say): the runtime logs it with message, if set, and

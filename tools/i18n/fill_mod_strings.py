@@ -13,6 +13,20 @@ I18N = ROOT / "i18n" / "ui"
 
 # msgctxt -> {lang: text}. % conversions match the English msgid exactly.
 T = {
+    "UI_MENU_HACKS_LOCKED": {
+        "ar": "متوقف ما دام تعديل يقفله.", "ca": "Desactivat mentre un mod el bloqueja.",
+        "de": "Aus, solange ein Mod es sperrt.", "es": "Desactivado mientras un mod lo bloquee.",
+        "es-419": "Desactivado mientras un mod lo bloquee.", "eu": "Itzalita, mod batek blokeatzen duen bitartean.",
+        "fr": "Désactivé tant qu'un mod le verrouille.", "gl": "Desactivado mentres un mod o bloquee.",
+        "hi": "जब तक कोई मॉड इसे लॉक रखे, बंद।", "id": "Mati selama sebuah mod menguncinya.",
+        "it": "Disattivato finché una mod lo blocca.", "ja": "Modがロックしている間はオフ。",
+        "ko": "모드가 잠그는 동안 꺼짐.", "nl": "Uit zolang een mod het vergrendelt.",
+        "pl": "Wyłączone, dopóki mod to blokuje.", "pt": "Desligado enquanto um mod o bloquear.",
+        "pt-BR": "Desligado enquanto um mod o bloquear.", "ru": "Отключено, пока мод это блокирует.",
+        "th": "ปิดอยู่ขณะที่ม็อดล็อกไว้", "tr": "Bir mod kilitlediği sürece kapalı.",
+        "uk": "Вимкнено, поки мод це блокує.", "vi": "Tắt khi một mod đang khóa.",
+        "zh-Hans": "模组锁定期间关闭。", "zh-Hant": "模組鎖定期間關閉。",
+    },
     "UI_LAUNCH_MODS": {
         "fr": "Mods", "de": "Mods", "es": "Mods", "es-419": "Mods", "it": "Mod",
         "pt": "Mods", "pt-BR": "Mods", "nl": "Mods", "ru": "Моды", "ja": "Mod",

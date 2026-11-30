@@ -64,6 +64,10 @@ msgstr ""
 "Experimentell: Abkürzungen, die die Konsole nicht hat, um schneller zu spielen und zu testen. Sie "
 "können das Spielverhalten verändern."
 
+msgctxt "UI_MENU_HACKS_LOCKED"
+msgid "Off while a mod locks it."
+msgstr "Aus, solange ein Mod es sperrt."
+
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "Turbo"

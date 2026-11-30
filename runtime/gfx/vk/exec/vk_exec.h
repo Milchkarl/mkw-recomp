@@ -164,6 +164,15 @@ extern VkExecFrame vk_exec_frame_all;
 // The counters this thread adds to: vk_exec_frame_all, or a chunk's own on MKW_REPLAY_PAR's threads (summed into it
 // when the chunks join, vk_exec_frame_add).
 extern _Thread_local VkExecFrame *vk_exec_frame_cur;
+static inline int vk_exec_in_chunk(void) { return vk_exec_frame_cur != &vk_exec_frame_all; }   // a chunk thread's op
+// MKW_SHADOW_DRAWS census of a frame (vk_exec_draw.c), taken by the walk of a submission in chunks (vk_exec_par.c)
+typedef struct {
+    uint64_t frame;
+    int runs, was, nmaps;
+    const void *maps[8];
+} VkExecShadow;
+enum { VK_SHADOW_BEGIN, VK_SHADOW_DRAW, VK_SHADOW_COMMIT };
+void vk_exec_shadow_walk(VkExecShadow *c, const VkExec *w, int what);
 #define vk_exec_frame (*vk_exec_frame_cur)
 void vk_exec_frame_add(const VkExecFrame *f);
 void vk_exec_frame_written(const tex_t *t);                    // vk_texture_gpu_written: t rendered or copied into

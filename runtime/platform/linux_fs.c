@@ -25,6 +25,7 @@
 #include <sys/random.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/syscall.h>
 #include <sys/uio.h>
 #include <sys/utsname.h>
@@ -245,6 +246,11 @@ PlatFile *plat_file_scratch(const char *dir) {
         if (fd >= 0) unlink(p);
     }
     return fd < 0 ? NULL : (PlatFile *)(intptr_t)(fd + 1);
+}
+
+int64_t plat_file_fs_free(PlatFile *f) {
+    struct statvfs v;
+    return fstatvfs(fd_of(f), &v) ? -1 : (int64_t)v.f_bavail * (int64_t)v.f_frsize;
 }
 
 int plat_file_id(PlatFile *f, PlatFileId *out) {

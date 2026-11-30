@@ -38,6 +38,7 @@
 
 #include "platform.h"
 #include "linux_int.h"
+#include "wheel.h"
 
 uintptr_t plat_exe_base(void) {
     Dl_info d;
@@ -176,6 +177,7 @@ int plat_stderr_path(char *out, size_t cap) {
 extern int __llvm_profile_write_file(void) __attribute__((weak));
 
 void plat_exit(int code) {
+    wheel_ffb_shutdown();   // a racing wheel's forces stop before _exit (no atexit runs): wheel_ffb.c
     if (__llvm_profile_write_file) __llvm_profile_write_file();
     fflush(stdout);
     fflush(stderr);

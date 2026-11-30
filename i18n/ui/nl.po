@@ -64,6 +64,10 @@ msgstr ""
 "Experimenteel: snelkoppelingen die de console niet heeft, om sneller te spelen en te testen. Ze "
 "kunnen het gedrag van het spel veranderen."
 
+msgctxt "UI_MENU_HACKS_LOCKED"
+msgid "Off while a mod locks it."
+msgstr "Uit zolang een mod het vergrendelt."
+
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "Turbo"

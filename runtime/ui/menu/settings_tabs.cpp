@@ -21,6 +21,7 @@ extern "C" {
 #include "cfg.h"
 #include "fs.h"
 #include "gfx.h"
+#include "hacks.h"
 #include "input.h"
 #include "input_map.h"
 #include "platform/platform.h"
@@ -170,6 +171,11 @@ static const char *present_note(void) {
 
 // ---- the tabs
 static void hdr_rows(void);   // after the HDR row, below
+
+// Turbo, its speed, Same randomness and Freeze greyed out while a plugin locks the hacks (core/hacks/lock.c)
+static void locked_next(void) {
+    if (hacks_locked()) opt_disable_next(UI_MENU_HACKS_LOCKED);
+}
 
 // The window and the picture's shape on it.
 static void tab_screen(float scale) {
@@ -745,6 +751,10 @@ static void tab_advanced(float scale) {
     }
     bool ask = opt_button("##reset", UI_MENU_RESET, UI_MENU_RESET_DESC);
     opt_end();
+    if (opt_sinking()) {   // a plugin's page asks the player itself, then settings_confirm_reset
+        if (ask) opt_sink_refuse();
+        return;
+    }
     if (ask) ImGui::OpenPopup("##reset_confirm");   // at the level BeginPopupModal looks it up
 
     // the confirmation, over the menu; Cancel has the cursor first
@@ -782,16 +792,21 @@ static void tab_hacks(float scale) {
     opt_text(UI_MENU_HACKS_WARNING, true);
     // the first four values; "until" is the run scripts' (core/hacks/turbo.c)
     static const UiTextId turbo[] = {UI_MENU_OFF, UI_MENU_TURBO_HOLD, UI_MENU_TURBO_TOGGLE, UI_MENU_ON};
+    locked_next();
     opt_choice("MKW_TURBO", UI_MENU_TURBO, turbo, 4, UI_MENU_TURBO_DESC);
+    locked_next();
     opt_slider("MKW_TURBO_SPEED", UI_MENU_TURBO_SPEED, 2, 8, UI_MENU_TURBO_SPEED_DESC, 1, "x%.0f");
     opt_toggle("MKW_SKIP_MOVIES", UI_MENU_SKIP_MOVIES, UI_MENU_SKIP_MOVIES_DESC);
+    locked_next();
     row_set_or_not("MKW_SEED", UI_MENU_SEED, UI_MENU_SEED_DESC, "1");
     opt_toggle("MKW_UNLOCK_ALL", UI_MENU_UNLOCK_ALL, UI_MENU_UNLOCK_ALL_DESC);
     static const UiTextId quick[] = {UI_MENU_OFF, UI_MENU_QUICK_RACE_TT, UI_MENU_QUICK_RACE_GP, UI_MENU_QUICK_RACE_FREE};
     opt_choice("MKW_QUICK_RACE", UI_MENU_QUICK_RACE, quick, 4, UI_MENU_QUICK_RACE_DESC);
+    locked_next();
     opt_toggle("MKW_FREEZE_KEYS", UI_MENU_FREEZE_KEYS, UI_MENU_FREEZE_KEYS_DESC);
     // turbo's and freeze's keys on the controller, for Steam's Gaming Mode (input/input_map.c input_hack_gate)
     static const UiTextId pad[] = {UI_MENU_OFF, UI_MENU_HACK_PAD_MINUS, UI_MENU_HACK_PAD_LSTICK};
+    locked_next();
     opt_choice("MKW_HACK_PAD", UI_MENU_HACK_PAD, pad, 3, UI_MENU_HACK_PAD_DESC);
     opt_toggle("MKW_CLASSIC_GP", UI_MENU_CLASSIC_GP, UI_MENU_CLASSIC_GP_DESC);
     opt_toggle("MKW_CLASSIC_VS", UI_MENU_CLASSIC_VS, UI_MENU_CLASSIC_VS_DESC);
@@ -893,3 +908,27 @@ void settings_tabs(float scale, float bottom) {
 void settings_tabs_done(void) {
     if (g_tab != TAB_ADVANCED) g_modal = false;
 }
+
+// ---- the core tabs replayed into a recorder (plugin API 6: plugin/plugin_overlay.cpp)
+int settings_tab_count(void) { return TAB_COUNT; }
+
+const char *settings_tab_name(int tab) { return tab >= 0 && tab < TAB_COUNT ? menu_text(kTabNames[tab]) : nullptr; }
+
+int settings_tab_record(int tab, OptSink *sink) {
+    if (tab < 0 || tab >= TAB_COUNT || opt_sinking()) return -1;
+    if (tab >= TAB_ADVANCED) sink->flags |= MKW_SETF_DIM;   // drawn dim in the menu's tab bar
+    opt_sink_begin(sink);
+    switch (tab) {
+    case TAB_SCREEN: tab_screen(1); break;
+    case TAB_GRAPHICS: tab_graphics(1); break;
+    case TAB_SOUND: tab_sound(1); break;
+    case TAB_CONTROLS: tab_controls(1); break;
+    case TAB_GENERAL: tab_general(1); break;
+    case TAB_ADVANCED: tab_advanced(1); break;
+    case TAB_HACKS: tab_hacks(1); break;
+    }
+    opt_sink_end();
+    return 0;
+}
+
+void settings_confirm_reset(void) { reset_all(); }

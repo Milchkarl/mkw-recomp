@@ -39,7 +39,9 @@ void vk_tmp_viewport(const VkExec *ex, VkViewport *v);
 // the upscale dispatch, the last pass after it), so MKW_REPLAY_PAR records the submission serially (vk_exec_par.c).
 int vk_tmp_in_order(void);
 void vk_tmp_present(uint64_t frame);   // the replay thread, at each game present
-void vk_tmp_present_size(uint32_t w, uint32_t h);   // the size of the picture that present shows (the game output)
+// the size of the picture that present shows (the game output's crop) and of the texture holding it; the last pass
+// that draws the HUD writes the whole texture, so the hudless capture matches it by the texture's size (#975)
+void vk_tmp_present_size(uint32_t w, uint32_t h, uint32_t tw, uint32_t th);
 // The screen target at the game output's size (vk_temporal.c): a colour target the frame's upscale replaced
 // (vk_exec_rt.c resolve_rt), the viewport and scissor of passes into it, a texture that samples it (vk_exec_view.c)
 int vk_tmp_target(VkExecTarget *t);

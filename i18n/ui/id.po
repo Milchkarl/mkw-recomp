@@ -64,6 +64,10 @@ msgstr ""
 "Eksperimental: jalan pintas yang tidak ada di konsol, untuk bermain dan menguji lebih cepat. Bisa "
 "mengubah perilaku game."
 
+msgctxt "UI_MENU_HACKS_LOCKED"
+msgid "Off while a mod locks it."
+msgstr "Mati selama sebuah mod menguncinya."
+
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "Turbo"

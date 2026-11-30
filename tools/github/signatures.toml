@@ -224,6 +224,12 @@ what = "the game's code at main+0xb879f0 reads a field of a resource that is not
 wiki = "180-crash-right-after-pressing-play-reading-address-0x150-main0xb879f0"
 
 [[signature]]
+issue = 684
+wiki = "does-not-decompress-the-game-copy-is-damaged"
+all = ["does not decompress"]
+what = "a file of the game copy is damaged or cut short (\"does not decompress\"): copy or dump it again"
+
+[[signature]]
 issue = 502
 all = ["reading address 0x198", "main+0x5cf6e0"]
 what = "the game's code at main+0x5cf6e0 reads a field of a resource that is not there (access violation at 0x198)"

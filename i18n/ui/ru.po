@@ -64,6 +64,10 @@ msgstr ""
 "Экспериментально: возможности, которых нет на консоли, чтобы играть и тестировать быстрее. Могут "
 "менять поведение игры."
 
+msgctxt "UI_MENU_HACKS_LOCKED"
+msgid "Off while a mod locks it."
+msgstr "Отключено, пока мод это блокирует."
+
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "Турбо"

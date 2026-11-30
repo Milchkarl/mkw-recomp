@@ -546,6 +546,7 @@ static struct {
     Img pre;                     // the tonemapped scene before SMAA (the SMAA blend's tex slot 0)
     VkImage smaa_out;            // the SMAA blend's target: what the game's upscale dispatch reads
     uint64_t upscale_frame;      // the last frame with the game's upscale dispatch
+    uint32_t up_w, up_h;         // its whole output image (all the split-screen views' quadrants)
     int done;                    // the upscaler ran this frame
     uint64_t frame;              // the game frame being recorded (presents so far)
     // jitter: decided at the present before the frame
@@ -693,8 +694,10 @@ static void capture_camera(VkExec *ex) {
     plat_mutex_unlock(&tlock);
 }
 
-static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_draw);
+static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned view, int via_draw);
 static void trace_hash(const char *what, uint64_t h, const VkExec *ex);
+static unsigned split_views;   // position in the game's sequence of per-view upscales, reset at present
+static int split_target(const Img *in, Img *out);
 
 int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     int jit = 0;
@@ -734,7 +737,7 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     if (jit) T.jit_draws++;
     // the SMAA blend is followed also with the upscaler off: the game's own upscale after it draws black in this port
     // (vanilla runs with 3D lines below the screen's, 15/11/2026), and vk_tmp_dispatch then scales it itself
-    if (!fs || T.done || (T.engine == VK_TMP_OFF && romfs_resolution_scene_permille() >= 1000)) return 1;
+    if (!fs || (T.done && !split_views) || (T.engine == VK_TMP_OFF && romfs_resolution_scene_permille() >= 1000)) return 1;
     int smaa = smaa_pass(fs);
     if (smaa) trace_hash("fs-smaa", prog_key(fs), ex);
     if (smaa != 3) return 1;
@@ -747,16 +750,21 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     T.smaa_out = ex->color[0].image;   // the upscale dispatch reads it (vk_tmp_dispatch)
     if (T.engine == VK_TMP_OFF) return 1;
     if (!ex->color[0].image || ex->color[0].width != pre.w || ex->color[0].height != pre.h) return 1;
-    if (!T.cam_ok) return 1;
+    if (!T.cam_ok || T.done || split_views) return 1;
     // native: is this the screen target? The screen target is the one the HUD draws into, of the screen's size; the
     // blend into a target of the scene's size followed by the upscale dispatch is told apart by MKW_TEMPORAL_QUALITY.
     // with the game's upscale dispatch in the recent frames, the blend writes the scene's own target and the dispatch
     // follows (vk_tmp_dispatch); else the blend writes the screen target and the upscaler goes here
     if (!T.upscale_frame && romfs_resolution_scene_permille() < 1000) T.upscale_frame = T.frame;   // the likely path
     if (T.upscale_frame && T.frame - T.upscale_frame < 30) return 1;
+    // a target of one split-screen view's size (split_target, against the game's last upscale output) is not the
+    // screen: in the 3P/4P race load (no dispatch for 30 frames) its 640x360 retargeted to the 1920x1080 window was
+    // out of the 1281x721 Quality feature's range, and NGX refused it (bad00005 twice per load, #949 logs)
+    Img whole = {.w = T.up_w, .h = T.up_h};
+    if (T.up_w && split_target(&pre, &whole)) return 1;
     Img out = {ex->color[0].image, ex->color[0].format, VK_IMAGE_ASPECT_COLOR_BIT,
                ex->color[0].img ? ex->color[0].img->usage : 0, ex->color[0].width, ex->color[0].height, NULL};
-    return run_upscaler(ex, &pre, &out, 1) ? 0 : 1;
+    return run_upscaler(ex, &pre, &out, 0, 1) ? 0 : 1;
 }
 
 static void trace_hash(const char *what, uint64_t h, const VkExec *ex) {
@@ -769,17 +777,29 @@ static void trace_hash(const char *what, uint64_t h, const VkExec *ex) {
 }
 
 // The game's upscale scaled by a bilinear blit: the upscaler off, or a frame it cannot run on (no camera: menus).
-static int plain_scale(VkExec *ex, const Img *in, const Img *out) {
+static void split_blit_offset(VkImageBlit *bl, unsigned view, uint32_t w, uint32_t h) {
+    // The game samples each view from its own part of the same output image (three-player uses the first three).
+    if (!view || view > 4) return;
+    int32_t x = ((view - 1) & 1) ? (int32_t)w : 0;
+    int32_t y = ((view - 1) & 2) ? (int32_t)h : 0;
+    bl->dstOffsets[0].x += x, bl->dstOffsets[1].x += x;
+    bl->dstOffsets[0].y += y, bl->dstOffsets[1].y += y;
+}
+
+static int plain_scale_view(VkExec *ex, const Img *in, const Img *out, unsigned view) {
     vk_exec_pass_end(ex);
     vk_exec_barrier(ex);
     VkImageBlit bl = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, 0, 0}, {(int32_t)in->w, (int32_t)in->h, 1}},
                       {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, 0, 0}, {(int32_t)out->w, (int32_t)out->h, 1}}};
+    split_blit_offset(&bl, view, out->w, out->h);
     vkCmdBlitImage(ex->cb, in->image, VK_IMAGE_LAYOUT_GENERAL, out->image, VK_IMAGE_LAYOUT_GENERAL, 1, &bl, VK_FILTER_LINEAR);
     ex->recorded++;
     vk_exec_barrier(ex);
     T.plain++;
     return 1;
 }
+
+static int plain_scale(VkExec *ex, const Img *in, const Img *out) { return plain_scale_view(ex, in, out, 0); }
 
 int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs) {
     if (!T.smaa_out) return 0;
@@ -790,8 +810,9 @@ int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs) {
     if (!img_of(ex, ex->tex[NVN_STAGE_CS][0], &in) || in.image != T.smaa_out) return 0;
     T.smaa_out = VK_NULL_HANDLE;
     if (!img_of(ex, ex->img[NVN_STAGE_CS][1], &out) || out.w <= in.w || out.h <= in.h) return 0;
-    T.upscale_frame = T.frame;
-    if (T.done) return plain_scale(ex, &in, &out);   // the blend took it this frame, before the dispatch was known
+    T.upscale_frame = T.frame, T.up_w = out.w, T.up_h = out.h;
+    int split = T.engine == VK_TMP_DLSS && split_views < 4 && split_target(&in, &out);
+    if (T.done && !split) return plain_scale(ex, &in, &out);   // the blend took it before the dispatch was known
     if (T.engine == VK_TMP_OFF) return plain_scale(ex, &in, &out);
     uint64_t hh = spv_hash(cs);
     static uint64_t told[8];
@@ -799,10 +820,20 @@ int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs) {
         if (told[i] == hh) break;
         if (!told[i]) { told[i] = hh; rt_log("temporal: the game's upscale is cs %016llx (%ux%u -> %ux%u)", (unsigned long long)hh, in.w, in.h, out.w, out.h); break; }
     }
-    if (!T.cam_ok) { T.cams_miss++; return plain_scale(ex, &in, &out); }
+    if (split) split_views++;
+    if (!T.cam_ok) T.cams_miss++;
     // the tonemapped scene before SMAA, when the blend ran this frame at the size of the dispatch's input
     const Img *color = T.pre.image && T.pre.w == in.w && T.pre.h == in.h ? &T.pre : &in;
-    return run_upscaler(ex, color, &out, 0) || plain_scale(ex, &in, &out);
+    unsigned view = split ? split_views : 0;
+    int ok = T.cam_ok && run_upscaler(ex, color, &out, view, 0);
+    if (split) {
+        // The next SMAA/upscale pair belongs to a new view, even if it uses the same depth image.
+        plat_mutex_lock(&tlock);
+        T.cam_ok = 0, T.cam_addr = 0;
+        T.depth = (Img){0};
+        plat_mutex_unlock(&tlock);
+    }
+    return ok || plain_scale_view(ex, &in, &out, view);
 }
 
 // ---------------------------------------------------------------- the passes' own resources
@@ -830,7 +861,8 @@ static struct {
     Own prevc;                   // the last evaluation's scene colour (the kart's still test in tmp_mv.comp)
     uint64_t prevc_frame;        // the frame it is of
     Own mvs[3], zs[3];             // the motion vectors and depth of the last three evaluations (frame generation reads
-                                 // a frame's after the replay has gone on to the next ones)
+                                  // a frame's after the replay has gone on to the next ones)
+    Own split_mv, split_z;        // per-view scratch, not published to the frame-generation thread
 } R = {.ok = -1};
 
 #define FG_SLOTS 3
@@ -1020,11 +1052,14 @@ static struct {
     int on;                      // this frame: R.big stands in for src
     VkImage src;                 // the game's screen target
     uint32_t sw, sh;             // its size
-    uint32_t ow, oh;             // the game output's size, as the last present showed it
+    uint32_t ow, oh;             // the game output's size, as the last present showed it (its crop)
+    uint32_t tw, th;             // the output texture's size: 1.8.0's is taller than the crop (patches.c output_size)
     uint64_t swaps, frames;
 } RT;
 
-void vk_tmp_present_size(uint32_t w, uint32_t h) { RT.ow = w, RT.oh = h; }
+void vk_tmp_present_size(uint32_t w, uint32_t h, uint32_t tw, uint32_t th) {
+    RT.ow = w, RT.oh = h, RT.tw = tw, RT.th = th;
+}
 
 int vk_tmp_target(VkExecTarget *t) {
     if (!RT.on || !t->image || t->image != RT.src) return 0;
@@ -1141,7 +1176,7 @@ int vk_tmp_hl_redo_begin(VkExec *ex) {
                         t->blocks, t->level, (void *)HL.dst, (void *)RT.src, HL.snap.w, HL.snap.h);
     }
     if (!t->image || t->image == HL.dst || t->image == RT.src || ex->pass_ncolor != 1 || ex->depth.image ||
-        t->width != RT.ow || t->height != RT.oh || t->layers != 1 || t->samples > 1 || t->is3d || t->blocks ||
+        t->width != RT.tw || t->height != RT.th || t->layers != 1 || t->samples > 1 || t->is3d || t->blocks ||
         t->level || !(t->aspect & VK_IMAGE_ASPECT_COLOR_BIT))
         return 0;
     VkFormat imf = t->img ? t->img->format : t->format;
@@ -1237,6 +1272,19 @@ static int retarget_wanted(uint32_t sw, uint32_t sh) {
     return on && RT.ow >= sw && RT.oh >= sh && (RT.ow > sw || RT.oh > sh);
 }
 
+static int split_target(const Img *in, Img *out) {
+    // Three/four-player views share the full-size upscale image, with one dispatch per quadrant.
+    // At 1080p quality each dispatch takes 640x360 to 960x540, not to the whole 1920x1080 allocation.
+    unsigned pm = (unsigned)romfs_resolution_scene_permille();
+    uint32_t w = out->w / 2, h = out->h / 2;
+    if (!pm || pm >= 1000 || in->w >= w || in->h >= h) return 0;
+    int dw = (int)in->w - (int)((w * pm + 500) / 1000);
+    int dh = (int)in->h - (int)((h * pm + 500) / 1000);
+    if (abs(dw) > 8 || abs(dh) > 8) return 0;
+    out->w = w, out->h = h;
+    return 1;
+}
+
 // ---------------------------------------------------------------- matrices
 
 static void rows4(const float *cam, int row, double m[16]) {   // 4 rows of the camera block, row-major
@@ -1283,11 +1331,13 @@ typedef struct {
     NgxHandle *feat;
     uint32_t w, h, ow, oh;   // render size it was created for (the largest it takes), output size
     int q, preset, hdr;
+    unsigned view;         // 0 for the full screen, otherwise the split upscale's index
+    uint64_t last_frame;
 } Feat;
 // A few features at once: in some frames (HDR10 output, no HUD) the game's upscale writes the output texture itself, of
 // another size than the screen target, and a feature for each kept the history of both (one feature made anew at
 // each switch waited for the GPU each time).
-#define FEATS 3
+#define FEATS 7   // the full-screen targets and four split-screen histories
 static Feat FC[FEATS];
 static int fcur;
 static uint64_t fused[FEATS], ftick;
@@ -1304,7 +1354,7 @@ static void feat_release(void *f) { N.release((NgxHandle *)f); }   // completion
 // sw x sh: the game's screen target, which the setting's share is of; ow x oh: the upscaler's output, larger when
 // retargeted (retarget_wanted).
 static int dlss_feature(VkCommandBuffer cb, uint32_t w, uint32_t h, uint32_t sw, uint32_t sh, uint32_t ow, uint32_t oh,
-                        int hdr) {
+                        int hdr, unsigned view) {
     // created for the largest render size the setting gives (the game's dynamic resolution only goes below it), so a
     // smaller frame runs on the same feature with its render subrectangle. The share is of the game's screen: of the
     // retargeted output, Quality on a 2560x1440 game drawn into 3940x2216 made a 2628x1479 feature, whose range
@@ -1325,8 +1375,9 @@ static int dlss_feature(VkCommandBuffer cb, uint32_t w, uint32_t h, uint32_t sw,
     ftick++;
     for (int i = 0; i < FEATS; i++) {
         Feat *e = &FC[i];
-        if (e->feat && e->ow == ow && e->oh == oh && w <= e->w && h <= e->h && e->preset == T.preset && e->hdr == hdr) {
-            if (i != fcur) T.reset = 1;   // its history is of an earlier frame
+        if (e->feat && e->view == view && e->ow == ow && e->oh == oh && w <= e->w && h <= e->h &&
+            e->preset == T.preset && e->hdr == hdr) {
+            if (e->last_frame + 1 != T.frame) T.reset = 1;
             fcur = i, fused[i] = ftick;
             return 1;
         }
@@ -1368,8 +1419,10 @@ static int dlss_feature(VkCommandBuffer cb, uint32_t w, uint32_t h, uint32_t sw,
         return 0;
     }
     F.w = w, F.h = h, F.ow = ow, F.oh = oh, F.q = q, F.preset = T.preset, F.hdr = hdr;
+    F.view = view, F.last_frame = 0;
     T.reset = 1;
-    rt_log("temporal: DLSS feature %ux%u -> %ux%u, quality %d, preset %d%s", w, h, ow, oh, q, T.preset, hdr ? ", HDR" : "");
+    rt_log("temporal: DLSS feature %ux%u -> %ux%u, quality %d, preset %d%s, view %u", w, h, ow, oh, q, T.preset,
+           hdr ? ", HDR" : "", view);
     return 1;
 }
 
@@ -1409,7 +1462,7 @@ static int hdr_scene(void) {
 }
 
 // The upscaler in the place of the game's upscale (dispatch) or of its SMAA blend into the screen target (draw).
-static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_draw) {
+static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned view, int via_draw) {
     if (!T.depth.image || T.depth.w != color->w || T.depth.h != color->h) {
         static int told;
         if (told++ < 4)
@@ -1419,7 +1472,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
     }
     if (!res_init()) return 0;
     uint32_t w = color->w, h = color->h, ow = out->w, oh = out->h;
-    int big = retarget_wanted(out->w, out->h);
+    int big = !view && retarget_wanted(out->w, out->h);
     if (big) ow = RT.ow, oh = RT.oh;
     // The upscaler's own picture (uw x uh), blitted into ow x oh below. Above 16:9 the game draws a wider camera into
     // its 16:9 targets (retarget_wanted), so the scene (1120x630) is narrower than the output (2520x1080) by more than
@@ -1466,7 +1519,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
     tmp_fence = ex->fence, tmp_cb = cb;
     if (ex->fence > T.use_fence) T.use_fence = ex->fence;
     int slot = (int)(T.frame % FG_SLOTS);
-    Own *MV = &R.mvs[slot], *Z = &R.zs[slot];
+    Own *MV = view ? &R.split_mv : &R.mvs[slot], *Z = view ? &R.split_z : &R.zs[slot];
     if (!own_image_x(MV, w, h, VK_FORMAT_R16G16_SFLOAT, 1) || !own_image_x(Z, w, h, VK_FORMAT_R32_SFLOAT, 1)) {
         rec_resume(rec_saved);
         return 0;
@@ -1487,13 +1540,13 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
         }
         pc.kart[0] = T.kart ? 0.22f : 0.f, pc.kart[1] = 0.5f, pc.kart[2] = 0.78f, pc.kart[3] = kz;
         // the still test against the last frame's colour: that frame's, this size, no reset between
-        int pv = R.prevc.img && R.prevc.w == w && R.prevc.h == h && R.prevc.fmt == color->format &&
+        int pv = !view && R.prevc.img && R.prevc.w == w && R.prevc.h == h && R.prevc.fmt == color->format &&
                  R.prevc_frame + 1 == T.frame && !T.reset && !cfg_get("MKW_TEMPORAL_KART_CIRCLE");
         pc.still[0] = pv ? 1.f : 0.f, pc.still[1] = 0.30f, pc.still[2] = 0.32f, pc.still[3] = 0.6f;
         // the last frame's depth (its R32 copy, kept for frame generation): the still test by depth (tmp_mv.comp)
         int ps = (slot + FG_SLOTS - 1) % FG_SLOTS;
         const Own *ZP = &R.zs[ps];
-        int zv = ZP->img && ZP->w == w && ZP->h == h && FS[ps].frame + 1 == T.frame && !T.reset &&
+        int zv = !view && ZP->img && ZP->w == w && ZP->h == h && FS[ps].frame + 1 == T.frame && !T.reset &&
                  !(cfg_get("MKW_TEMPORAL_KART_DEPTH") && !strcmp(cfg_get("MKW_TEMPORAL_KART_DEPTH"), "0"));
         pc.zt[0] = zv ? 1.f : 0.f, pc.zt[1] = znear, pc.zt[2] = zfar, pc.zt[3] = 0.f;
         VkDescriptorImageInfo di0 = {R.samp, zview, VK_IMAGE_LAYOUT_GENERAL};
@@ -1522,7 +1575,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
         barrier_all(cb);
     }
     // this frame's colour for the next one's still test (a copy: the game reuses its image)
-    if (T.kart && (color->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) && own_image(&R.prevc, w, h, color->format)) {
+    if (!view && T.kart && (color->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) && own_image(&R.prevc, w, h, color->format)) {
         VkImageCopy ic = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0},
                           {w, h, 1}};
         vkCmdCopyImage(cb, color->image, VK_IMAGE_LAYOUT_GENERAL, R.prevc.img, VK_IMAGE_LAYOUT_GENERAL, 1, &ic);
@@ -1558,7 +1611,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
     } else if (T.engine == VK_TMP_DLSS) {
         // the share of the game's screen when retargeted; without it, of the scene-shaped picture as before (#893:
         // above 16:9 the screen target is wider than that picture, and a share of it is untested there)
-        if (dlss_feature(cb, w, h, big ? out->w : uw, big ? out->h : uh, uw, uh, hdr)) {
+        if (dlss_feature(cb, w, h, big ? out->w : uw, big ? out->h : uh, uw, uh, hdr, view)) {
             NgxParam *p = NULL;
             if (NGX_OK(N.alloc_params(&p)) && p) {
                 NgxResourceVK rc = res_image(cview, color->image, color->format, w, h, VK_IMAGE_ASPECT_COLOR_BIT, 0);
@@ -1582,7 +1635,11 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
                 NgxResult r = N.evaluate(cb, F.feat, p, NULL);
                 if (N.destroy_params) N.destroy_params(p);
                 ok = NGX_OK(r);
-                if (!ok && T.fails++ < 4) rt_log("temporal: DLSS evaluation failed (%08x)", (unsigned)r);
+                if (ok) F.last_frame = T.frame;
+                if (!ok && T.fails++ < 8)
+                    rt_log("temporal: DLSS evaluation failed (%08x): input %ux%u, output %ux%u (target %ux%u), "
+                           "feature %ux%u q%d, draw %d, view %u",
+                           (unsigned)r, w, h, uw, uh, out->w, out->h, F.w, F.h, F.q, via_draw, view);
             }
         }
     } else if (T.engine == VK_TMP_FSR3) {
@@ -1617,6 +1674,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
         barrier_all(cb);
         VkImageBlit bl = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, 0, 0}, {(int32_t)uw, (int32_t)uh, 1}},
                           {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, 0, 0}, {(int32_t)ow, (int32_t)oh, 1}}};
+        split_blit_offset(&bl, view, ow, oh);
         VkImage dst = out->image;
         if (big && own_image(&R.big, ow, oh, out->format) && (R.big.usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)) {
             dst = R.big.img;   // the screen target at the output's size from here to the frame's end
@@ -1630,7 +1688,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
                        VK_FILTER_LINEAR);
         // the same picture before the HUD for frame generation (HL, above): the same blit into an image of our own
         uint32_t sw = (uint32_t)bl.dstOffsets[1].x, sh = (uint32_t)bl.dstOffsets[1].y;
-        if (hl_wanted() && own_image(&HL.snap, sw, sh, dst == R.big.img ? R.big.fmt : out->format)) {
+        if (!view && hl_wanted() && own_image(&HL.snap, sw, sh, dst == R.big.img ? R.big.fmt : out->format)) {
             vkCmdBlitImage(cb, pic, VK_IMAGE_LAYOUT_GENERAL, HL.snap.img, VK_IMAGE_LAYOUT_GENERAL, 1, &bl,
                            VK_FILTER_LINEAR);
             HL.dst = dst, HL.snap_frame = T.frame;
@@ -1644,7 +1702,9 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
         T.done = 1;
         T.evals++;
         T.jw = w, T.jh = h, T.jdepth = T.depth.image;
-        // the frame generation's inputs (vk_tmp_fg_inputs)
+    }
+    if (ok && !view) {
+        // Frame generation needs the full screen, not the motion vectors of one quadrant.
         fs_begin(&FS[slot]);
         FS[slot].mv = MV->img, FS[slot].mvv = MV->view, FS[slot].z = Z->img, FS[slot].zv = Z->view;
         FS[slot].frame = T.frame, FS[slot].w = w, FS[slot].h = h, FS[slot].jx = jx, FS[slot].jy = jy;
@@ -1659,7 +1719,6 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, int via_dr
     vk_exec_draw_forget();
     ex->dirty = VK_EXEC_DIRTY_ALL;
     ex->recorded += 8;
-    (void)via_draw;
     return ok;
 }
 
@@ -1686,7 +1745,7 @@ int vk_tmp_fg_inputs(uint64_t frame, VkTmpFgInputs *out) {   // the present thre
 static void release_images(void) {
     uint64_t f = T.use_fence;
     uint64_t bytes = 0;
-    Own *own[] = {&R.outimg, &R.big, &R.prevc, &R.casimg, &HL.snap};
+    Own *own[] = {&R.outimg, &R.big, &R.prevc, &R.casimg, &HL.snap, &R.split_mv, &R.split_z};
     for (size_t i = 0; i < sizeof own / sizeof *own; i++) bytes += 4ull * own[i]->w * own[i]->h, own_retire(own[i], f, 0);
     for (int i = 0; i < FG_SLOTS; i++) {
         fs_begin(&FS[i]);
@@ -1737,6 +1796,7 @@ void vk_tmp_present(uint64_t frame) {
                (unsigned long long)RT.frames, (unsigned long long)RT.swaps);
     if (!T.done) T.jdepth = VK_NULL_HANDLE;   // no upscale this frame: nothing to jitter for
     T.done = 0;
+    split_views = 0;
     T.frame = frame + 1;
 }
 
@@ -1756,10 +1816,10 @@ void vk_tmp_shutdown(void) {
         if (FC[i].feat && N.release) N.release(FC[i].feat), FC[i].feat = NULL;
     dlssg_release();
     vk_tmp_ffx_shutdown();
-    Own *o[11] = {&R.mvs[0], &R.mvs[1], &R.mvs[2], &R.outimg, &R.zs[0], &R.zs[1], &R.zs[2], &R.big, &R.prevc, &R.casimg,
-                  &HL.snap};
+    Own *o[] = {&R.mvs[0], &R.mvs[1], &R.mvs[2], &R.outimg, &R.zs[0], &R.zs[1], &R.zs[2], &R.big, &R.prevc, &R.casimg,
+                &HL.snap, &R.split_mv, &R.split_z};
     if (HL.out) vmaDestroyImage(c->vma, HL.out, HL.out_mem), HL.out = VK_NULL_HANDLE;
-    for (int i = 0; i < 11; i++)
+    for (size_t i = 0; i < sizeof o / sizeof *o; i++)
         if (o[i]->img) vkDestroyImageView(c->device, o[i]->view, NULL), vmaDestroyImage(c->vma, o[i]->img, o[i]->mem), *o[i] = (Own){0};
     if (R.cas) vkDestroyPipeline(c->device, R.cas, NULL), R.cas = VK_NULL_HANDLE;
     if (N.up && N.shutdown1) N.shutdown1(c->device), N.up = 0;

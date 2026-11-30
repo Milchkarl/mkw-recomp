@@ -12,7 +12,9 @@
 #include "cfg.h"
 #include "dispatch.h"
 #include "gfx.h"
+#include "hacks.h"
 #include "host.h"
+#include "input_wsys.h"
 #include "mkw_plugin.h"
 #include "mod_page_ui.h"
 #include "mod_settings.h"
@@ -235,7 +237,7 @@ void plugins_input_filter(int player, uint64_t *buttons, int32_t sticks[4], int 
 }
 
 static void api_menu_open(int open) {
-    if ((menu_is_open() != 0) != (open != 0)) menu_toggle();
+    if ((menu_is_open() != 0) != (open != 0)) menu_toggle();   // opening: the holder's page (menu_redirect)
 }
 
 static struct { MkwFrameFn cb; void *user; int max_w, max_h; } frame_req;
@@ -294,6 +296,55 @@ static void api_quit(void) {
     gfx_window_request_close();
 }
 
+// ---- version 5: the overlay's textures and triangles are plugin_overlay.cpp's; its input, a key, its faults
+static int api_overlay_on_fault(MkwOverlayFn draw, void (*cb)(void *user), void *user) {
+    if (!in_init || !plugin_overlay_on_fault(draw, cb, user)) {
+        rt_log("plugin: overlay_on_fault refused: only from mkw_plugin_init, for a drawing overlay_set took");
+        return 0;
+    }
+    return 1;
+}
+
+static int api_key_state(int code) {
+    int n = 0;
+    const bool *held = SDL_GetKeyboardState(&n);   // SDL's scancodes are the USB HID usages
+    return code > 0 && code < n && held && held[code] && ikb_foreground();
+}
+
+// ---- version 6: the menu's settings are plugin_overlay.cpp's; the menu's keys first to a plugin's page (one entry
+// per plugin slot, as setting_get: the table has no context argument)
+static struct { int (*open)(void *user); void *user; } redirect[MAX_PLUGINS];   // __atomic_* access
+
+static void redirect_of(int i, int (*open)(void *user), void *user) {
+    __atomic_store_n(&redirect[i].user, user, __ATOMIC_RELAXED);
+    __atomic_store_n(&redirect[i].open, open, __ATOMIC_RELEASE);
+    rt_log("plugin: %s %s the in-game menu", plugins[i].mod_name, open ? "holds" : "gave back");
+    if (open && menu_is_open()) menu_toggle();   // the runtime's menu closes; it opens no more while held
+}
+#define SLOT(i) static void redir##i(int (*o)(void *), void *u) { redirect_of(i, o, u); }
+SLOT(0) SLOT(1) SLOT(2) SLOT(3) SLOT(4) SLOT(5) SLOT(6) SLOT(7) SLOT(8) SLOT(9) SLOT(10) SLOT(11) SLOT(12) SLOT(13)
+SLOT(14) SLOT(15) SLOT(16) SLOT(17) SLOT(18) SLOT(19) SLOT(20) SLOT(21) SLOT(22) SLOT(23) SLOT(24) SLOT(25) SLOT(26)
+SLOT(27) SLOT(28) SLOT(29) SLOT(30) SLOT(31)
+#undef SLOT
+#define S(i) redir##i
+static void (*const redirect_slot[MAX_PLUGINS])(int (*)(void *), void *) = {
+    S(0), S(1), S(2), S(3), S(4), S(5), S(6), S(7), S(8), S(9), S(10), S(11), S(12), S(13), S(14), S(15),
+    S(16), S(17), S(18), S(19), S(20), S(21), S(22), S(23), S(24), S(25), S(26), S(27), S(28), S(29), S(30), S(31)};
+#undef S
+
+// ui/menu/menu.cpp menu_toggle, instead of opening the runtime's menu: the first plugin in load order that holds it
+// (also one whose drawing faulted: it shows its page elsewhere then). What open returns is only logged.
+int plugins_menu_redirect(void) {
+    for (int i = 0; i < nplugins; i++) {
+        int (*open)(void *) = __atomic_load_n(&redirect[i].open, __ATOMIC_ACQUIRE);
+        if (!open) continue;
+        int took = open(__atomic_load_n(&redirect[i].user, __ATOMIC_RELAXED));
+        rt_log("plugin: %s: the menu's key went to its page (%s)", plugins[i].mod_name, took ? "shown" : "not shown");
+        return 1;
+    }
+    return 0;
+}
+
 // gfx/nvn/procs/nvn2.c: images a plugin fills (version 3)
 uint32_t nvn2_native_image_create(int w, int h, void **pixels, int *row_bytes);
 int nvn2_native_image_touch(uint32_t handle);
@@ -327,6 +378,19 @@ static const MkwPluginApi api_template = {
     .frame_capture = api_frame_capture,
     .focus_set = api_focus_set,
     .quit = api_quit,
+    .texture_create = plugin_texture_create,
+    .texture_update = plugin_texture_update,
+    .texture_destroy = plugin_texture_destroy,
+    .overlay_capture = plugin_overlay_capture,
+    .key_state = api_key_state,
+    .overlay_on_fault = api_overlay_on_fault,
+    .overlay_picture = plugin_overlay_picture,
+    .settings_tabs = plugin_settings_tabs,
+    .settings_rows = plugin_settings_rows,
+    .settings_set = plugin_settings_set,
+    .settings_confirm_reset = plugin_settings_confirm_reset,
+    .settings_status = plugin_settings_status,
+    .hacks_lock = hacks_lock,
 };
 
 // A plugin that declines or fails to load is told to the player too: the mod they enabled does nothing this run.
@@ -366,6 +430,8 @@ static int load_one(const char *name, void *ctx) {
     q->api.profile_name = profile_name;
     q->api.setting_get = setting_get_slot[nplugins];
     q->api.setting_set = setting_set_slot[nplugins];
+    q->api.menu_redirect = redirect_slot[nplugins];
+    redirect[nplugins].open = NULL;   // a slot a declined plugin left
     const char *message = NULL;
     in_init = 1;
     cur_plugin = nplugins;

@@ -64,6 +64,10 @@ msgstr ""
 "Experimental: dreceres que la consola no té, per jugar i provar més de pressa. Poden canviar el "
 "comportament del joc."
 
+msgctxt "UI_MENU_HACKS_LOCKED"
+msgid "Off while a mod locks it."
+msgstr "Desactivat mentre un mod el bloqueja."
+
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "Turbo"

@@ -214,6 +214,7 @@ int64_t mem_base_pages(void);                              // pages base-trapped
 // leave RAM until something touches them. Bytes spilled; 0 when off or unavailable (Windows).
 int mem_spill_on(void);
 uint64_t mem_spill(uint64_t lo, uint64_t hi);
+void mem_spill_reserve(uint64_t bytes);                    // free bytes the spill file leaves on its volume (2 GiB)
 int64_t mem_spill_pages(void);                             // pages spilled now
 void mem_spill_stats(int64_t out[5]);                      // spilled now; totals: spilled, of them zero, filled by an
                                                            // access, filled by a thaw
@@ -338,6 +339,7 @@ void rt_shot_request(const char *path);                    // the next presented
 void gfx_aspect_set(float a);  // gfx_present.c, from patches.c: MKW_ASPECT's width / height when wider than 16:9, else 0
 int ov_movie_playing(void);  // ov_codec.c: a full-screen movie (1280 wide or more) gave a frame in the last half second
 uint64_t frame_step_ticks(void);                           // game time since the first present in 60 Hz ticks (input scripts)
+int frame_logic_hz_set(void);                              // game.c: MKW_LOGIC_HZ as set at start (no time trial clamp)
 int frame_logic_hz(void);                                  // game.c MKW_LOGIC_HZ: game steps and vsync ticks a second (60)
 void frame_logic_hz_60(void);                              // patches.c: the version has no logichz set, 60 whatever it says
 void frame_logic_hz_reread(void);                          // probes: the next frame_logic_hz reads MKW_LOGIC_HZ again

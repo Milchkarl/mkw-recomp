@@ -64,6 +64,10 @@ msgstr ""
 "Eksperymentalne: skróty, których nie ma na konsoli, do szybszej gry i testów. Mogą zmienić "
 "działanie gry."
 
+msgctxt "UI_MENU_HACKS_LOCKED"
+msgid "Off while a mod locks it."
+msgstr "Wyłączone, dopóki mod to blokuje."
+
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "Turbo"

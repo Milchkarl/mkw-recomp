@@ -37,7 +37,8 @@
 
 void warn_once(int key, const char *fmt, ...) {
     static volatile int32_t seen[W_COUNT];
-    if (__atomic_exchange_n(&seen[key], 1, __ATOMIC_RELAXED)) return;
+    // read first: called on every draw of some skipped states, the exchange alone wrote the shared line each time
+    if (__atomic_load_n(&seen[key], __ATOMIC_RELAXED) || __atomic_exchange_n(&seen[key], 1, __ATOMIC_RELAXED)) return;
     char msg[256];
     va_list ap;
     va_start(ap, fmt);
@@ -521,73 +522,109 @@ static int pipe_memo_on(void) {
     return PM.on;
 }
 
-// The shadow map census of each draw (the MKW_SHADOW_DRAWS comment below); 1: the draw is skipped.
-static int shadow_note(VkExec *ex) {
-    // MKW_SHADOW_DRAWS (default 1; auto, 0: none, "ab"): draws into the cascaded shadow map (D16, 3
-    // layers, no colour target) skipped, which its clear leaves empty: no shadows. mp4_pdraws (Steam Deck, 4 players):
-    // 22 % of the ~11,000 draws of a frame went there, 17 % with 2. "auto": skipped when the previous frame drew the
-    // shadow map in MKW_SHADOW_AUTO_RUNS (default 3) or more runs (one per player's view: 3-4 player split screen).
-    // Each frame's runs (stretches of shadow-map draws between other draws) and distinct shadow maps are counted, and
-    // logged every 600 frames with MKW_TRACE=perf: mp2_sa/mp4_sa (Steam Deck) exactly 2 runs and 2 maps a race frame
-    // with 2 players, 4 and 4 with 4.
-    static int shadow_mode = -1, auto_runs = 3;
-    if (shadow_mode < 0) {
-        const char *e = cfg_get("MKW_SHADOW_DRAWS");
-        shadow_mode = e && !strcmp(e, "auto") ? 3 : rt_knob("SHADOW_DRAWS", "1");
-        const char *r = cfg_get("MKW_SHADOW_AUTO_RUNS");
-        if (r && atoi(r) > 0) auto_runs = atoi(r);
-        if (shadow_mode != 1)
-            rt_log("vk_exec: draws into the shadow map %s (MKW_SHADOW_DRAWS)",
-                   shadow_mode == 3 ? "skipped with 3 or more views (auto)" : shadow_mode == 2 ? "skipped in the A blocks" : "skipped");
-    }
-    int is_shadow = 0;
-    if (ex->rt.depth && ex->rt.depth->d.format == 0x32 && ex->rt.depth->d.depth == 3) {
-        int ncol = 0;
-        for (int i = 0; i < ex->rt.n && i < 8; i++) ncol |= ex->rt.color[i] != NULL;
-        is_shadow = !ncol;
-    }
-    static uint64_t sh_frame, sh_hist[10], sh_frames;
-    static int sh_runs, sh_was, sh_nmaps, sh_prev_maps;
-    static const void *sh_maps[8];
-    static int qo_few;   // same sticky view census for MKW_QUEUE_WAITS=auto
-    static int sh_many, sh_few;   // auto: 3+ views seen (sticky), and frames since with 1 to auto_runs-1 runs
-    if (vk_exec_presented != sh_frame) {   // a new frame: the last one's counts decide this one
-        if (sh_frame) {
-            sh_prev_maps = sh_nmaps;
-            if (sh_runs > 1) qo_few = 0, nvn_qorder_views(sh_runs);
-            else if (sh_runs == 1 && ++qo_few >= 60) {
-                qo_few = 60;
-                nvn_qorder_views(1);
-            }
-            // A frame with fewer runs (a camera cut, a frame that does not redraw the map) must not draw the shadows
-            // for one frame between frames without them: a flicker. Back to drawing them only after 60 frames in a
-            // row with 1 or 2 runs; frames without any leave it as it is.
-            if (sh_runs >= auto_runs) sh_many = 1, sh_few = 0;
-            else if (sh_runs > 0 && sh_many && ++sh_few >= 60) sh_many = 0;
-            sh_hist[sh_runs < 9 ? sh_runs : 9]++;
-            if (++sh_frames % 600 == 0 && (rt_trace & RT_TRACE_PERF)) {
-                rt_log("vk_exec: shadow map runs per frame over 600 frames: 0:%llu 1:%llu 2:%llu 3:%llu 4:%llu 5:%llu 6:%llu "
-                       "7:%llu 8:%llu 9+:%llu; last frame %d distinct maps (MKW_SHADOW_DRAWS)",
-                       (unsigned long long)sh_hist[0], (unsigned long long)sh_hist[1], (unsigned long long)sh_hist[2],
-                       (unsigned long long)sh_hist[3], (unsigned long long)sh_hist[4], (unsigned long long)sh_hist[5],
-                       (unsigned long long)sh_hist[6], (unsigned long long)sh_hist[7], (unsigned long long)sh_hist[8],
-                       (unsigned long long)sh_hist[9], sh_prev_maps);
-                memset(sh_hist, 0, sizeof sh_hist);
-            }
+// MKW_SHADOW_DRAWS (default 1; auto, 0: none, "ab"): draws into the cascaded shadow map (D16, 3 layers, no colour
+// target) skipped, which its clear leaves empty: no shadows. mp4_pdraws (Steam Deck, 4 players): 22 % of the ~11,000
+// draws of a frame went there, 17 % with 2. "auto": skipped when the previous frame drew the shadow map in
+// MKW_SHADOW_AUTO_RUNS (default 3) or more runs (one per player's view: 3-4 player split screen).
+// Each frame's runs (stretches of shadow-map draws between other draws) and distinct shadow maps are counted, and
+// logged every 600 frames with MKW_TRACE=perf: mp2_sa/mp4_sa (Steam Deck) exactly 2 runs and 2 maps a race frame with
+// 2 players, 4 and 4 with 4.
+// The census is written by the replay thread only, in op order: by the serial replay at each draw and, for a
+// submission in chunks, by the walk (vk_exec_par.c plan, vk_exec_shadow_walk); the chunk threads only read the decision
+// (sh_many, set at a frame's first draw, before any chunk is out). Counted by each chunk thread, a run split over two
+// chunks counted twice and the threads raced on these statics at every draw (#600).
+static int shadow_mode = -1, auto_runs = 3;
+static uint64_t sh_hist[10], sh_frames;
+static int sh_prev_maps;
+static int qo_few;            // same sticky view census for MKW_QUEUE_WAITS=auto
+static int sh_many, sh_few;   // auto: 3+ views seen (sticky), and frames since with 1 to auto_runs-1 runs
+static VkExecShadow SH;       // this frame's census so far
+
+static void shadow_init(void) {
+    if (shadow_mode >= 0) return;
+    const char *e = cfg_get("MKW_SHADOW_DRAWS");
+    const char *r = cfg_get("MKW_SHADOW_AUTO_RUNS");
+    if (r && atoi(r) > 0) auto_runs = atoi(r);
+    int m = e && !strcmp(e, "auto") ? 3 : rt_knob("SHADOW_DRAWS", "1");
+    if (m != 1)
+        rt_log("vk_exec: draws into the shadow map %s (MKW_SHADOW_DRAWS)",
+               m == 3 ? "skipped with 3 or more views (auto)" : m == 2 ? "skipped in the A blocks" : "skipped");
+    shadow_mode = m;
+}
+
+static int shadow_is(const VkExec *ex) {
+    if (!ex->rt.depth || ex->rt.depth->d.format != 0x32 || ex->rt.depth->d.depth != 3) return 0;
+    for (int i = 0; i < ex->rt.n && i < 8; i++)
+        if (ex->rt.color[i]) return 0;
+    return 1;
+}
+
+// A new frame: the last one's counts decide this one.
+static void shadow_frame(void) {
+    if (vk_exec_presented == SH.frame) return;
+    if (SH.frame) {
+        int runs = SH.runs;
+        sh_prev_maps = SH.nmaps;
+        if (runs > 1) qo_few = 0, nvn_qorder_views(runs);
+        else if (runs == 1 && ++qo_few >= 60) {
+            qo_few = 60;
+            nvn_qorder_views(1);
         }
-        sh_frame = vk_exec_presented, sh_runs = 0, sh_nmaps = 0, sh_was = 0;
+        // A frame with fewer runs (a camera cut, a frame that does not redraw the map) must not draw the shadows for
+        // one frame between frames without them: a flicker. Back to drawing them only after 60 frames in a row with 1
+        // or 2 runs; frames without any leave it as it is.
+        if (runs >= auto_runs) sh_many = 1, sh_few = 0;
+        else if (runs > 0 && sh_many && ++sh_few >= 60) sh_many = 0;
+        sh_hist[runs < 9 ? runs : 9]++;
+        if (++sh_frames % 600 == 0 && (rt_trace & RT_TRACE_PERF)) {
+            rt_log("vk_exec: shadow map runs per frame over 600 frames: 0:%llu 1:%llu 2:%llu 3:%llu 4:%llu 5:%llu 6:%llu "
+                   "7:%llu 8:%llu 9+:%llu; last frame %d distinct maps (MKW_SHADOW_DRAWS)",
+                   (unsigned long long)sh_hist[0], (unsigned long long)sh_hist[1], (unsigned long long)sh_hist[2],
+                   (unsigned long long)sh_hist[3], (unsigned long long)sh_hist[4], (unsigned long long)sh_hist[5],
+                   (unsigned long long)sh_hist[6], (unsigned long long)sh_hist[7], (unsigned long long)sh_hist[8],
+                   (unsigned long long)sh_hist[9], sh_prev_maps);
+            memset(sh_hist, 0, sizeof sh_hist);
+        }
     }
+    memset(&SH, 0, sizeof SH);
+    SH.frame = vk_exec_presented;
+}
+
+// A draw counted into census c; a second view published as soon as observed, before the next present.
+static void shadow_count(VkExecShadow *c, const VkExec *ex, int is_shadow, int publish) {
     if (is_shadow) {
-        if (!sh_was) {
-            sh_runs++;
-            // Publish a second view as soon as observed, including before the next present.
-            if (sh_runs > 1) qo_few = 0, nvn_qorder_views(sh_runs);
-        }
+        if (!c->was && ++c->runs > 1 && publish) qo_few = 0, nvn_qorder_views(c->runs);
         int k = 0;
-        while (k < sh_nmaps && sh_maps[k] != (const void *)ex->rt.depth) k++;
-        if (k == sh_nmaps && sh_nmaps < 8) sh_maps[sh_nmaps++] = ex->rt.depth;
+        while (k < c->nmaps && c->maps[k] != (const void *)ex->rt.depth) k++;
+        if (k == c->nmaps && c->nmaps < 8) c->maps[c->nmaps++] = ex->rt.depth;
     }
-    sh_was = is_shadow;
+    c->was = is_shadow;
+}
+
+// The walk of a submission in chunks (vk_exec_par.c plan): VK_SHADOW_BEGIN takes the census so far into *c (the frame
+// turned over first), VK_SHADOW_DRAW counts a draw of state w into it, VK_SHADOW_COMMIT makes it the census once the
+// submission does go in chunks (left serial, its replay counts each draw itself).
+void vk_exec_shadow_walk(VkExecShadow *c, const VkExec *w, int what) {
+    if (what == VK_SHADOW_BEGIN) {
+        shadow_init();
+        shadow_frame();
+        *c = SH;
+    } else if (what == VK_SHADOW_DRAW) {
+        shadow_count(c, w, shadow_is(w), 0);
+    } else if (c->frame == SH.frame) {
+        if (c->runs > 1 && c->runs != SH.runs) qo_few = 0, nvn_qorder_views(c->runs);
+        SH = *c;
+    }
+}
+
+// The census of a draw on the replay thread (a chunk thread only reads the decision). 1: the draw is skipped.
+static int shadow_note(VkExec *ex) {
+    shadow_init();
+    int is_shadow = shadow_is(ex);
+    if (!vk_exec_in_chunk()) {
+        shadow_frame();
+        shadow_count(&SH, ex, is_shadow, 1);
+    }
     return is_shadow && shadow_mode != 1 && !(shadow_mode == 2 && rt_ab()) && !(shadow_mode == 3 && !sh_many);
 }
 

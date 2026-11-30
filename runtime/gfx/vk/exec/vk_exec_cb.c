@@ -336,11 +336,18 @@ void bind_vertex_buffers(VkExec *ex, uint32_t streams) {
     // (vk_mem_gen, read before any resolve), resolves to that buffer again: most draws change one stream or none.
     uint64_t gen = vk_mem_gen();
     int same_gen = B.vb_valid && B.vgen == gen;
+    uint64_t vsnap_max = seg_cap ? 0 : vk_usnap_vbuf_max();   // MKW_SEG keeps a segment's buffers: not a copy's
+    uint32_t vsnap = 0;
     for (int b = 0; b < 17; b++) {
         vb[b] = Z.zbuf, vo[b] = 0, vsz[b] = ZERO_BYTES, vstr[b] = b < 16 ? ex->pipe.vstream[b].stride : 0;
         if (b == VK_PIPE_ZERO_BINDING || !(streams >> b & 1)) continue;
         const NVNbufferRange *r = &ex->vbuf[b];
-        if (same_gen && B.vin_used >> b & 1 && B.vin[b].address == r->address && B.vin[b].size == r->size) {
+        VkDescriptorBufferInfo sbi;   // MKW_USNAP_VBUF: the stream as the submit found it
+        if (vsnap_max && r->address && r->size && r->size <= vsnap_max && vk_usnap_find(r->address, r->size, 4, &sbi)) {
+            vb[b] = sbi.buffer, vo[b] = sbi.offset, vsz[b] = sbi.range, vsnap |= 1u << b;
+            continue;
+        }
+        if (same_gen && B.vin_used >> b & 1 && !(B.vsnap >> b & 1) && B.vin[b].address == r->address && B.vin[b].size == r->size) {
             vb[b] = B.vb[b], vo[b] = B.vo[b], vsz[b] = B.vsz[b], vcls[b] = B.vcls[b], vpool[b] = B.vpool[b];
             continue;
         }
@@ -359,6 +366,7 @@ void bind_vertex_buffers(VkExec *ex, uint32_t streams) {
     memcpy(B.vcls, vcls, sizeof vcls), memcpy(B.vpool, vpool, sizeof vpool);
     memcpy(B.vin, ex->vbuf, sizeof B.vin);
     B.vin_used = streams;
+    B.vsnap = vsnap;
     B.vgen = gen;
     if (B.vb_valid && !memcmp(B.vb, vb, sizeof vb) && !memcmp(B.vo, vo, sizeof vo) && !memcmp(B.vsz, vsz, sizeof vsz) &&
         (dyn || !memcmp(B.vstr, vstr, sizeof vstr)))

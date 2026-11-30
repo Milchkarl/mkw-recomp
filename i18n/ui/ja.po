@@ -62,6 +62,10 @@ msgid ""
 "change how the game behaves."
 msgstr "実験的な機能です。本体にはない近道で、より速く遊んだりテストしたりできます。ゲームの動作が変わることがあります。"
 
+msgctxt "UI_MENU_HACKS_LOCKED"
+msgid "Off while a mod locks it."
+msgstr "Modがロックしている間はオフ。"
+
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "ターボ"

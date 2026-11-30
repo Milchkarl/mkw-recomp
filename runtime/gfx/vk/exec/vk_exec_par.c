@@ -153,6 +153,7 @@ static struct {
     int head_now;         // the walk is still in the serial head (the replay thread records each op)
     int head_at;          // the walk's draws where the head ended (chunk 0 starts there); -1: no head ended
     uint64_t n_head, head_ndraws, head_ns;   // heads ended, their draws and time
+    VkExecShadow shc;     // MKW_SHADOW_DRAWS census of the walk past the head (vk_exec_shadow_walk), applied with chunks
 } P;
 
 
@@ -342,6 +343,7 @@ static int head_end(const Pos *at, const VkExec *w, int draws) {
     c->dimg0 = P.dimg_over || P.depth_off ? -1 : P.ndimg;
     *c->ex = *w;
     P.head_now = 0, P.head_at = draws;
+    vk_exec_shadow_walk(&P.shc, NULL, VK_SHADOW_BEGIN);   // the head's draws were counted as recorded
     P.n_head++, P.head_ndraws += (uint64_t)draws, P.head_ns += kern_now_ns() - P.t_walk;
     simtrace("he", P.fence, (uint64_t)draws, 0);   // MKW_SIMTRACE: the serial head ends (prescan and slot check next)
     int nupd, ncond, nq;
@@ -388,6 +390,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
         for (int s = 0; s < NVN_BIND_STAGES; s++) tid_note(ex0->tex[s], 128);
     Pos p = {0, 0, nvn_op_first(handles[0]), {0}};
     chunk_add(&p, w);
+    vk_exec_shadow_walk(&P.shc, NULL, VK_SHADOW_BEGIN);
     int draws = 0, in_chunk = 0;
     while (settle(&p, handles, n)) {
         const op_hdr *h = p.h;
@@ -487,6 +490,10 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
         default:
             if (is_draw(h->op)) {
                 draws++, P.wdraws = draws;
+                // The shadow census the chunk threads leave to the walk. Draws of no vertices, which never reach
+                // prepare_draw_ex, are counted too: same count, as only a target change ends a run.
+                if (!P.head_now && !w->render_disabled && h->op != OP_DISPATCH && h->op != OP_DISPATCH_IND)
+                    vk_exec_shadow_walk(&P.shc, w, VK_SHADOW_DRAW);
                 if (P.pipe_now && !(draws & 31) && P.sent < P.avail) send_ready(0);   // the chunks done meanwhile
                 if (P.head_now ? 0 : P.cut_op ? 0 : P.cut ? draws == P.cut
                              : ++in_chunk >= 2 * chunk_size(P.nch - 1, C) && P.inpass && P.nch + P.qleft < MAX_CHUNKS && !P.dc_img)
@@ -862,6 +869,7 @@ int vk_exec_par(VkExec *ex, const uint64_t *handles, int n, int diag) {
         serial_rest();   // the head was recorded: the rest from where it ended
         return 2;
     }
+    vk_exec_shadow_walk(&P.shc, NULL, VK_SHADOW_COMMIT);   // in chunks: the walk's census is the frame's
     if (!P.avail) P.ch0_pub_ns += kern_now_ns() - P.t_walk;   // (handed out below)
     if (P.precheck) precheck();
     if (!P.avail) job_start();

@@ -67,6 +67,9 @@ int wheel_owns_rumble_any(void);
 
 // Starts the force feedback thread once (input.c, with the gamepads); it idles while no wheel with force feedback is open.
 void wheel_ffb_start(void);
+// Before the process ends (plat_exit: Quit, the window's close, a crash): every effect stopped, so no wheel is left
+// under force. Safe from any thread, once or more, with or without a wheel.
+void wheel_ffb_shutdown(void);
 // wheel_ffb.c's hook into input.c: runs fn with the open wheel's gamepad and player under input.c's lock; 0 when no
 // wheel is open (fn not called).
 int input_wheel_locked(void (*fn)(SDL_Gamepad *g, int player, void *ctx), void *ctx);

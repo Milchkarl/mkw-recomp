@@ -25,7 +25,12 @@ static uint64_t mix(uint64_t z) {   // splitmix64's output function
 #define SEED_SITES 256
 static struct { _Atomic uint64_t lr, n; } sites[SEED_SITES];
 
+static _Atomic int used;   // a seed came from MKW_SEED this run (hacks_lock reports it)
+
+int seed_used(void) { return atomic_load(&used); }
+
 uint64_t seed_tick(uint64_t lr) {
+    atomic_store(&used, 1);
     int i = 0;
     for (; i < SEED_SITES; i++) {
         uint64_t have = atomic_load_explicit(&sites[i].lr, memory_order_acquire), none = 0;
@@ -58,6 +63,7 @@ int seed_time(int64_t *out) {
 int seed_random(uint64_t sub, uint64_t *out) {
     const char *s = cfg_value("MKW_SEED");
     if (!*s) return 0;
+    atomic_store(&used, 1);
     uint64_t base = strtoull(s, NULL, 0);
     uint64_t z = atomic_fetch_add_explicit(&state, 1, memory_order_relaxed);
     if (!z) rt_log("seed: the system's random entropy comes from MKW_SEED=%s", s);

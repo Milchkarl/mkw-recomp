@@ -63,6 +63,10 @@ msgid ""
 msgstr ""
 "تجريبي: اختصارات غير موجودة في الجهاز الأصلي، للعب والاختبار بسرعة أكبر. قد تغير سلوك اللعبة."
 
+msgctxt "UI_MENU_HACKS_LOCKED"
+msgid "Off while a mod locks it."
+msgstr "متوقف ما دام تعديل يقفله."
+
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "تيربو"

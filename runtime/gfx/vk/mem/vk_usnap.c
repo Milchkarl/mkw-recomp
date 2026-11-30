@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "cfg.h"
 #include "prof.h"
 #include "host.h"
 #include "nvn_api.h"
@@ -92,7 +93,8 @@ static Arena *arena_get(uint64_t need) {
     a->size = need < ARENA_MIN ? ARENA_MIN : (need + (1u << 20) - 1) & ~(uint64_t)((1u << 20) - 1);
     VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = a->size,
                              // storage too: a bank's word view (vk_pipe_layout.c flags 2) binds the same copy
-                             .usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | vk_bda_usage()};
+                             .usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                                      VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | vk_bda_usage()};   // vertex: MKW_USNAP_VBUF
     // Device-local through the BAR when the device has it (the GPU reads constants on every draw), else host memory.
     VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE,
                                   .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
@@ -117,6 +119,77 @@ static void arena_done(void *arg) {   // completion thread: the GPU has read it
     plat_mutex_unlock(&free_lock);
 }
 
+// MKW_USNAP_SSBO=<KiB> (default 0, off): storage buffers bound with at most that many bytes go into the uniform snapshot
+// as well, and a shader that only reads one gets the copy (vk_exec_bind.c ssbo_info). With MKW_UDMABUF=1 the GPU reads
+// guest memory itself, late: in a 2-player race the game rewrote two 6 KiB storage buffers a frame (24 bytes each, one
+// per view, double-buffered) between its submit and the recording (MKW_USNAP_CMP_X, s76), the shadows' per-view data.
+uint64_t vk_usnap_ssbo_max(void) {
+    static int64_t m = -1;
+    if (m < 0) {
+        const char *e = cfg_get("MKW_USNAP_SSBO");
+        m = e && atoi(e) > 0 ? (int64_t)atoi(e) << 10 : 0;
+        if (m > (int64_t)MAX_RANGE) m = MAX_RANGE;
+        if (m) rt_log("vk_usnap: storage buffers of up to %lld KiB in the snapshot (MKW_USNAP_SSBO)", (long long)(m >> 10));
+    }
+    return (uint64_t)m;
+}
+
+// MKW_USNAP_VBUF=<KiB> (default 0, off): vertex buffers bound with at most that many bytes go into the snapshot too, and
+// a draw reads its stream from the copy (vk_exec_cb.c bind_vertex_buffers). In a 2-player race with MKW_UDMABUF=1 the
+// game rewrote ~50 small vertex buffers a frame (48 and 112 bytes, 5.9 KiB) between its submit and the recording
+// (MKW_USNAP_CMP_X=2, s80, 30/11/2026): CPU-built geometry drawn with the next frame's vertices.
+uint64_t vk_usnap_vbuf_max(void) {
+    static int64_t m = -1;
+    if (m < 0) {
+        const char *e = cfg_get("MKW_USNAP_VBUF");
+        m = e && atoi(e) > 0 ? (int64_t)atoi(e) << 10 : 0;
+        if (m > (int64_t)MAX_RANGE) m = MAX_RANGE;
+        if (m) rt_log("vk_usnap: vertex buffers of up to %lld KiB in the snapshot (MKW_USNAP_VBUF)", (long long)(m >> 10));
+    }
+    return (uint64_t)m;
+}
+
+static void collect_add(RngVec *v, uint64_t addr, uint64_t size) {
+    if (!addr || !size) return;
+    if (v->n == v->cap) v->r = grow(v->r, &v->cap, sizeof *v->r);
+    uint64_t n = size < MAX_RANGE ? size : MAX_RANGE;
+    v->r[v->n++] = (Rng){addr & ~(uint64_t)(ALIGN - 1), addr + n};
+}
+
+// Only vertex buffers in CPU_UNCACHED pools (the game's per-frame ring: 0.3 MiB of vertex ranges a frame) go into the
+// snapshot; the track's meshes sit in CPU_CACHED pools (18 MiB a frame): copying them as well made the copy 4.1 MiB a
+// submission and the 2-player race 0.89x (s81). Per thread: the take runs on the game's thread, the snapshot on the replay's.
+int usnap_dynamic(uint64_t addr, uint64_t size) {
+    static _Thread_local uint64_t lo, hi;
+    static _Thread_local int dyn;
+    if (!(addr >= lo && addr + size <= hi)) {
+        const pool_t *p = nvn_pool_find(addr, size);
+        if (!p) return 0;
+        lo = (uint64_t)(uintptr_t)p->mem, hi = lo + p->size, dyn = (p->flags & 2) != 0;   // NVN_MEMORY_POOL_FLAGS_CPU_UNCACHED
+        if (!(addr >= lo && addr + size <= hi)) return lo = hi = 0, 0;
+    }
+    return dyn;
+}
+
+// MKW_USNAP_SSBO: storage buffers up to 16 KiB always, larger ones up to the limit only in a CPU_UNCACHED pool (the
+// game's per-frame ring): 29 KiB ones rewritten ~9 times a frame in the title's free run, 24-64 KiB ones in a 2-player
+// race's second course (s81, s82).
+// MKW_USNAP_EXT (default 1; "ab" to measure): the snapshot's extensions past the uniform blocks and storage buffers of
+// up to 16 KiB, i.e. the larger storage buffers (MKW_USNAP_SSBO) and the vertex buffers (MKW_USNAP_VBUF).
+static int ext_on(void) {
+    static int m = -1;
+    if (m < 0) m = rt_knob("USNAP_EXT", "1");
+    return RT_KNOB_ON(m);
+}
+
+// MKW_USNAP_SSBO_ANY=1: every pool (a 2-player race's second course rewrote 17-64 KiB ones in a CPU_CACHED pool, s83).
+int usnap_ssbo_wanted(const p_bind_buf *b) {
+    static int any = -1;
+    if (any < 0) any = cfg_get("MKW_USNAP_SSBO_ANY") && atoi(cfg_get("MKW_USNAP_SSBO_ANY")) > 0;
+    uint64_t m = vk_usnap_ssbo_max();
+    return m && b->size <= m && (b->size <= (16u << 10) || (ext_on() && (any || usnap_dynamic(b->addr, b->size))));
+}
+
 void usnap_collect(RngVec *v, const op_hdr *h, int depth) {
     for (;;) {
         if (h->size < sizeof *h || (h->size & 7) || h->op >= OP_COUNT_)
@@ -128,13 +201,16 @@ void usnap_collect(RngVec *v, const op_hdr *h, int depth) {
             continue;
         }
         if (h->op == OP_CALL && depth < CALL_DEPTH) usnap_collect(v, nvn_op_first(((const p_jump *)a)->target), depth + 1);
-        if (h->op == OP_BIND_UBO) {
+        // MKW_USNAP_SSBO: small storage buffers too (vk_usnap_ssbo), bound from the copy where the shader only reads them
+        if (h->op == OP_BIND_UBO || (h->op == OP_BIND_SSBO && usnap_ssbo_wanted((const p_bind_buf *)a))) {
             const p_bind_buf *b = a;
-            if (b->addr && b->size) {
-                if (v->n == v->cap) v->r = grow(v->r, &v->cap, sizeof *v->r);
-                uint64_t n = b->size < MAX_RANGE ? b->size : MAX_RANGE;
-                v->r[v->n++] = (Rng){b->addr & ~(uint64_t)(ALIGN - 1), b->addr + n};
-            }
+            collect_add(v, b->addr, b->size);
+        }
+        if (h->op == OP_BIND_VBUF && vk_usnap_vbuf_max() && ext_on()) {
+            const p_bind_vbuf *b = a;
+            for (int i = 0; i < b->n && i < 16; i++)
+                if (b->r[i].size <= vk_usnap_vbuf_max() && usnap_dynamic(b->r[i].address, b->r[i].size))
+                    collect_add(v, b->r[i].address, b->r[i].size);
         }
         h = nvn_op_next(h);
     }
@@ -297,6 +373,23 @@ static void copy_slice(void *ctx, uint32_t k) {   // ctx: the arena's map; the s
         mem_copy_out(map + U.reg[i].off, U.reg[i].lo, U.reg[i].hi - U.reg[i].lo);
 }
 
+// MKW_USNAP_AT_SUBMIT: the same by slices from the submit's copy (ctx: the take), guest memory where it lacks a
+// region. Serial on the replay thread it held up the whole submission (no head batch with a take): 5 MiB a submission
+// with MKW_USNAP_SSBO=64 and MKW_USNAP_VBUF (s85, 30/11/2026). MKW_USNAP_TAKE_PAR=0: serial, as before, to measure.
+static uint64_t take_hits[SLICES];
+static void copy_slice_take(void *ctx, uint32_t k) {
+    const UsnapTake *take = ctx;
+    uint8_t *map = U.arena->map;
+    uint64_t hits = 0;
+    for (int i = (int)SL[k].base; i < (int)SL[k].base + SL[k].n; i++) {
+        uint64_t n = U.reg[i].hi - U.reg[i].lo;
+        const uint8_t *took = usnap_take_bytes(take, U.reg[i].lo, U.reg[i].hi);
+        if (took) memcpy(map + U.reg[i].off, took, n), hits++;
+        else mem_copy_out(map + U.reg[i].off, U.reg[i].lo, n);
+    }
+    take_hits[k] = hits;
+}
+
 // Slices of U.col (sorted): cut only before a range that starts above every earlier range's end.
 static int slice_cut(void) {
     static int par = -1;   // MKW_USNAP_PAR (default 1; 0: on the replay thread alone, as before, to measure)
@@ -431,6 +524,7 @@ void vk_usnap_begin(const uint64_t *handles, int n, uint64_t fence) {
     U.on = 0, U.fence = fence, U.gen++;
     summary(0);
     UsnapTake *take = usnap_take_pop(handles, n);   // MKW_USNAP_AT_SUBMIT: the bytes as the submit found them
+    usnap_take_cmp_extra(take);                     // MKW_USNAP_CMP_X
     if (!RT_KNOB_ON(U.mode - 1)) {
         usnap_take_free(take);
         U.off_subs++;
@@ -501,6 +595,15 @@ static int snap_full(const uint64_t *handles, int n, uint64_t fence, UsnapTake *
     if (!take && !U.host_on) {   // the bytes straight from guest memory: by slices, as merged
         if (ns > 1) tex_par_for((uint32_t)ns, copy_slice, U.arena->map);
         else copy_slice(U.arena->map, 0);
+    }
+    static int take_par = -1;
+    if (take_par < 0) take_par = rt_knob("USNAP_TAKE_PAR", "1");
+    if (take && !U.host_on && !usnap_take_compare() && RT_KNOB_ON(take_par)) {
+        if (ns > 1) tex_par_for((uint32_t)ns, copy_slice_take, take);
+        else copy_slice_take(take, 0);
+        for (int k = 0; k < ns; k++) U.from_take += take_hits[k];
+        usnap_take_free(take);
+        take = NULL;
     }
     for (int i = 0; (take || U.host_on) && i < U.nreg; i++) {
         const void *src = (const void *)(uintptr_t)U.reg[i].lo;

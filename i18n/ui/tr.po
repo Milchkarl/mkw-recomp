@@ -64,6 +64,10 @@ msgstr ""
 "Deneysel: konsolda olmayan kısayollar; daha hızlı oynamak ve denemek için. Oyunun davranışını "
 "değiştirebilirler."
 
+msgctxt "UI_MENU_HACKS_LOCKED"
+msgid "Off while a mod locks it."
+msgstr "Bir mod kilitlediği sürece kapalı."
+
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "Turbo"

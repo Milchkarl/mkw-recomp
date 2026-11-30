@@ -18,6 +18,7 @@
 #include "platform.h"
 
 #include "win32_int.h"
+#include "plat_jmp.h"
 
 // ---- virtual memory: VirtualAlloc reservations, MEM_WRITE_WATCH for the watched ones.
 
@@ -167,6 +168,27 @@ static void fill_crash(PlatCrash *c, const char *what, const EXCEPTION_POINTERS 
         c->addr = ep->ExceptionRecord->ExceptionInformation[1];
 }
 
+// plat_guard_run: the thread's innermost guard and the fault it took. The handler below leaves the exception's
+// dispatch with plat_longjmp, our own (plat_jmp.h): it restores the registers the guard saved and pops the CET shadow
+// stack itself, where a changed context handed back to the system is refused on machines that check it (the fast fail
+// 0xD of #751). The vectored handlers' list is not locked while a handler runs, so nothing stays held.
+static _Thread_local PlatJmpBuf *guard_jb;
+static _Thread_local PlatCrash guard_why;
+
+int plat_guard_run(void (*fn)(void *arg), void *arg, PlatCrash *why) {
+    PlatJmp jb;
+    PlatJmpBuf *outer = guard_jb;
+    if (plat_setjmp(jb)) {
+        guard_jb = outer;
+        if (why) *why = guard_why;
+        return 0;
+    }
+    guard_jb = jb;
+    fn(arg);
+    guard_jb = outer;
+    return 1;
+}
+
 static LONG CALLBACK crash_veh(EXCEPTION_POINTERS *ep) {
     DWORD code = ep->ExceptionRecord->ExceptionCode;
     const char *what = crash_reason(code);
@@ -177,12 +199,19 @@ static LONG CALLBACK crash_veh(EXCEPTION_POINTERS *ep) {
     HMODULE at = NULL, exe = GetModuleHandleW(NULL), game = GetModuleHandleW(L"mkwgame.dll");
     int in_module = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                                        (LPCWSTR)rip, &at);
-    if (in_module && at != exe && (!game || at != game)) return EXCEPTION_CONTINUE_SEARCH;
+    int ours = !in_module || at == exe || (game && at == game);
+    PlatJmpBuf *guard = code == EXCEPTION_STACK_OVERFLOW ? NULL : guard_jb;   // (its guard page is gone: not resumed)
+    if (!ours && !guard) return EXCEPTION_CONTINUE_SEARCH;
     MODULEINFO mi = {0};
     if (in_module) GetModuleInformation(GetCurrentProcess(), at, &mi, sizeof mi);
     PlatCrash c;
-    fill_crash(&c, what, ep, !in_module ? "no module" : at == exe ? "mkw" : "mkwgame", (uintptr_t)mi.lpBaseOfDll,
-               in_module);
+    fill_crash(&c, what, ep, !in_module ? "no module" : at == exe ? "mkw" : ours ? "mkwgame" : "plugin",
+               (uintptr_t)mi.lpBaseOfDll, in_module);
+    if (guard) {   // inside plat_guard_run: the guarded call ends here, the process goes on
+        guard_why = c;
+        guard_jb = NULL;
+        plat_longjmp(guard, 1);
+    }
     crash_fn(&c);
     return EXCEPTION_CONTINUE_SEARCH;
 }

@@ -64,6 +64,10 @@ msgstr ""
 "Esperimentala: kontsolak ez dituen lasterbideak, azkarrago jolasteko eta probatzeko. Jokoaren "
 "portaera alda dezakete."
 
+msgctxt "UI_MENU_HACKS_LOCKED"
+msgid "Off while a mod locks it."
+msgstr "Itzalita, mod batek blokeatzen duen bitartean."
+
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "Turboa"

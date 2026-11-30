@@ -64,6 +64,10 @@ msgstr ""
 "प्रायोगिक: ऐसे शॉर्टकट जो कंसोल में नहीं हैं, तेज़ खेलने और टेस्ट करने के लिए। ये गेम के व्यवहार "
 "को बदल सकते हैं।"
 
+msgctxt "UI_MENU_HACKS_LOCKED"
+msgid "Off while a mod locks it."
+msgstr "जब तक कोई मॉड इसे लॉक रखे, बंद।"
+
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "टर्बो"

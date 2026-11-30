@@ -64,6 +64,10 @@ msgstr ""
 "Thử nghiệm: các phím tắt mà máy console không có, để chơi và kiểm tra nhanh hơn. Chúng có thể làm "
 "thay đổi cách game vận hành."
 
+msgctxt "UI_MENU_HACKS_LOCKED"
+msgid "Off while a mod locks it."
+msgstr "Tắt khi một mod đang khóa."
+
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"
 msgstr "Turbo"

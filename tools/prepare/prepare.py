@@ -82,7 +82,7 @@ import game_texts  # (build_all: the game's texts in ca, gl, eu, tr)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gamecode import DamagedSource, compile_game, cpu_level
-from gamesource import check, is_nx, loose_romfs, unpack
+from gamesource import check, is_nx, loose_romfs, package_key, unpack, verify_package
 import seqnodes  # (the phase table Straight to presses through the menus by)
 from gamecopy import BUILD_BYTES, check_space, clear_dir, copy_tree, own_dir, remove_stale, romfs_bytes, tree_bytes
 from nup import Nup
@@ -417,6 +417,11 @@ def main() -> None:
         emit("step", "check")
         cc = args.cc.split() if args.cc else default_cc(game, args.target)
         exefs_src, romfs_src, version = check(src, game, runtime)
+        # a packed dump read back whole once per copy (path, size, last write): a damaged one stops here, not at a
+        # course load (#684) or after Play (#404); 25 s for 1.8.0's 23.5 GB with the file cache warm (30/11/2026)
+        if (vkey := package_key(romfs_src)) and state["done"].get("verify") != vkey:
+            verify_package(runtime, romfs_src)
+            state["done"]["verify"] = vkey
         romfs = game / "romfs" if args.romfs == "copy" else romfs_src
         # The version (from exefs/main's build id) says which game a step built from; the folder only matters to the
         # steps that copy from it or point mkw.ini at it. With the folder in every key, moving or renaming it redid

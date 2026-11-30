@@ -483,6 +483,24 @@ def test_unpack_uses_launcher_not_installation(tmp_path: Path, monkeypatch: pyte
                       "--unpack", str(package), str(game), "exefs"]]
 
 
+@pytest.mark.parametrize("damaged", [0, 3])
+def test_verify_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, damaged: int) -> None:
+    # a packed dump read back by mkw --verify: damaged files stop the setup with the first one named (#684, #404)
+    lines = [f"damaged: romfs/A/{k}.zs (cut short)\n" for k in range(damaged)]
+    lines += ["progress 10 10\n", f"verify: 5 files, 10 bytes, {damaged} damaged in 0.1 s\n"]
+    process = SimpleNamespace(stdout=lines, wait=lambda: 1 if damaged else 0)
+    monkeypatch.setattr(gamesource.subprocess, "Popen", lambda argv, **kwargs: process)
+    package = tmp_path / "g.nup"
+    package.write_bytes(b"NUP\x01")
+    if not damaged:
+        gamesource.verify_package(tmp_path, package)
+        return
+    with pytest.raises(gamesource.Failed, match=r"g\.nup is damaged: 3 files .* romfs/A/0\.zs \(cut short\)"):
+        gamesource.verify_package(tmp_path, package)
+    assert gamesource.package_key(package).startswith(f"{package} 4 ")
+    assert gamesource.package_key(tmp_path) is None
+
+
 def test_find_game_packages(tmp_path: Path) -> None:
     # a .nup or .nx package is the source as one file (its exefs and romfs both); any other file is refused
     for name, magic in (("g.nup", b"NUP\x01"), ("g.nx", b"NXAR")):

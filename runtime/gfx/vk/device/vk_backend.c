@@ -384,8 +384,9 @@ static void present_image(const tex_t *t, const int crop[4], uint64_t at_ns, uin
     // the picture's size is the crop's: 1.8.0's output texture holds 1/0.65 of the lines (patches.c output_size) and
     // the present shows only the crop, so the texture's size retargeted DLSS into 5908x3324 for a 3840x2160 picture
     // (2.4 times its pixels, MKW_RESOLUTION 2160 on a 3200x1800 window, 29/11/2026)
-    if (t && crop && crop[2] > 0 && crop[3] > 0) vk_tmp_present_size((uint32_t)crop[2], (uint32_t)crop[3]);
-    else if (t) vk_tmp_present_size(t->d.width, t->d.height);
+    if (t && crop && crop[2] > 0 && crop[3] > 0)
+        vk_tmp_present_size((uint32_t)crop[2], (uint32_t)crop[3], t->d.width, t->d.height);
+    else if (t) vk_tmp_present_size(t->d.width, t->d.height, t->d.width, t->d.height);
     vk_rfx_submitted(frame);       // Reflex: the frame's work is recorded (vk_reflex_frame.c)
     vk_exec_frame_log(t, frame);
     vk_mem_census(frame);
@@ -430,16 +431,18 @@ static void present_image(const tex_t *t, const int crop[4], uint64_t at_ns, uin
 // ---- Asynchronous replay
 enum { RI_SUBMIT, RI_PRESENT, RI_RELEASE, RI_TEXREG, RI_SAMPREG };
 // A held submission (submit_held): its handles once held_fill gave them (ready, under rl). The replay thread frees it.
-typedef struct { int ready, n; uint64_t *h, submit_no; } Held;
+typedef struct { int ready, n; uint64_t *h, submit_no; void *take; } Held;   // take: vk_usnap_take of its ops
 typedef struct {
     int kind, n, has_crop, crop[4];
     uint64_t value, submit_no, at, queued;
     uint64_t *h;
     Held *held;         // RI_SUBMIT of a held submission: its handles come in there
+    void *take;         // RI_SUBMIT: MKW_USNAP_AT_SUBMIT's copy of its uniform blocks (vk_usnap_take), NULL none
     const tex_t *tex;   // RI_RELEASE, RI_TEXREG: a copy the item owns (the game may reuse the object's memory)
     void *reg;          // RI_TEXREG: the view (NULL none) and RI_SAMPREG: the sampler state, copies the item owns
     int id;             // RI_TEXREG, RI_SAMPREG: the slot
     uint32_t reg_at;    // RI_SUBMIT with MKW_REG_LATE: the texture registrations made before it (vk_tex_reg_limit)
+    uint64_t frame_at;  // RI_SUBMIT: game_frames when it was queued (replay_lag_note)
 } ReplayItem;
 #define RQ_CAP 8192   // a frame queues 1 submit and 1 present, up to a few hundred releases and, with
                      // MKW_REG_QUEUED, its texture and sampler registrations
@@ -639,6 +642,26 @@ static void replay_core(void) {
 // MKW_REPLAY_DELAY_US (a measurement, default 0): the replay thread waits that long before each
 // submission, so a capture's replay (--replay with MKW_REPLAY_ASYNC=1) restores the memory the game wrote after a submit
 // while that submit is still to be recorded, as the game's threads do in a run.
+
+// How far the recording runs behind the game (replay_main, per submission): the time from its submit (queue) to the
+// start of its recording and the game frames presented meanwhile, logged every 10 s. Per-frame data the game rewrites
+// a frame later is read stale once a submission's recording starts a frame or more after it (the shadow flicker).
+static void replay_lag_note(const ReplayItem *it) {
+    static uint64_t t0, n, ns_sum, ns_max, fr_sum, fr_max, fr2;
+    uint64_t now = plat_now_ns(), ns = now - it->queued;
+    uint64_t fr = __atomic_load_n(&game_frames, __ATOMIC_RELAXED) - it->frame_at;
+    if (!t0) t0 = now;
+    n++, ns_sum += ns, fr_sum += fr, fr2 += fr >= 2;
+    if (ns > ns_max) ns_max = ns;
+    if (fr > fr_max) fr_max = fr;
+    if (now - t0 >= 10000000000ull) {
+        rt_log("vk: replay lag: %llu submissions, submit to recording %.1f ms avg (max %.1f), %.2f game frames avg "
+               "(max %llu, %.1f%% 2 or more)", (unsigned long long)n, ns_sum / 1e6 / n, ns_max / 1e6,
+               (double)fr_sum / n, (unsigned long long)fr_max, 100.0 * fr2 / n);
+        t0 = now, n = ns_sum = ns_max = fr_sum = fr_max = fr2 = 0;
+    }
+}
+
 static void replay_main(void *arg) {
     (void)arg;
     perf_replay_thread();
@@ -668,7 +691,7 @@ static void replay_main(void *arg) {
             uint64_t h0 = cpuctr_on() ? kern_now_ns() : 0;
             held_wait(it.held);
             if (h0) cpuctr_add(CPUCTR_REPLAY_OUT, CPUCTR_HELD, kern_now_ns() - h0);
-            it.h = it.held->h, it.n = it.held->n;
+            it.h = it.held->h, it.n = it.held->n, it.take = it.held->take;
             if (it.held->submit_no > it.submit_no) it.submit_no = it.held->submit_no;   // it holds work submitted since
             free(it.held);
         }
@@ -677,7 +700,10 @@ static void replay_main(void *arg) {
             __atomic_store_n(&vk_replay_submit, it.submit_no, __ATOMIC_RELAXED);   // shadow syncs apply captures up to it
             vk_tl_replay(it.value, 0);
             vk_tex_reg_limit = it.reg_at;
+            replay_lag_note(&it);
+            vk_usnap_take_use(it.take);
             uint64_t f = submit_sync(it.h, it.n);
+            vk_usnap_take_use(NULL);   // frees it if the recording did not begin with it
             vk_tex_reg_limit = 0;
             vk_tl_replay(it.value, 1);
             if (f != it.value)
@@ -758,6 +784,7 @@ static uint64_t replay_enqueue(ReplayItem *it) {
     it->value = it->kind == RI_SUBMIT || it->kind == RI_PRESENT ? vk_sync_reserve() : 0;   // the others signal nothing
     if (it->kind == RI_SUBMIT && reg_late()) it->reg_at = vk_texture_reg_serial();
     if (it->kind == RI_SUBMIT) vk_tl_sub(it->value);   // before the replay thread can take it
+    if (it->kind == RI_SUBMIT) it->queued = plat_now_ns(), it->frame_at = game_frames;
     rq[(rq_head + rq_n) % RQ_CAP] = *it;
     rq_n++;
     plat_cond_broadcast(&rcv);
@@ -971,7 +998,7 @@ static uint64_t vk_be_submit(const uint64_t *handles, int n) {
     vk_sync_start();
     ReplayItem it = {.kind = RI_SUBMIT, .n = n, .submit_no = nvn_submit_count()};
     vk_mem_shadow_capture(it.submit_no);   // before the replay can sync for it
-    vk_usnap_take(handles, n);              // MKW_USNAP_AT_SUBMIT: the uniform blocks as the submit finds them
+    it.take = vk_usnap_take(handles, n);    // MKW_USNAP_AT_SUBMIT: the uniform blocks as the submit finds them
     if (n > 0) {
         it.h = malloc(sizeof *it.h * (size_t)n);
         if (!it.h) rt_fatal("vk: out of memory (replay queue)");
@@ -993,8 +1020,9 @@ static void vk_be_held_fill(void *slot, const uint64_t *handles, int n) {
     uint64_t *c = n > 0 ? malloc(sizeof *c * (size_t)n) : NULL;
     if (n > 0 && !c) rt_fatal("vk: out of memory (replay queue)");
     if (n > 0) memcpy(c, handles, sizeof *c * (size_t)n);
+    void *take = vk_usnap_take(handles, n);   // its ops are final now (the queue order filled them in)
     plat_mutex_lock(&rl);
-    h->h = c, h->n = n, h->submit_no = nvn_submit_count(), h->ready = 1;
+    h->h = c, h->n = n, h->submit_no = nvn_submit_count(), h->take = take, h->ready = 1;
     plat_cond_broadcast(&rcv);
     plat_mutex_unlock(&rl);
 }

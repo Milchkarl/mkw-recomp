@@ -52,6 +52,8 @@ typedef struct VkCtx {
     VkQueue fg_queue;                       // frame generation's (vk_framegen.c): the graphics family's second queue,
                                             // else gfx_queue; submitted to under vk_queue_lock as well
     VkQueue of_queue;                       // dedicated optical-flow engine, NULL unless explicitly enabled
+    uint32_t clk_family;                    // dedicated compute-only family for AMD clock keeper, VK_QUEUE_FAMILY_IGNORED
+    VkQueue clk_queue;                      // dedicated compute-only queue for AMD clock keeper, NULL when absent
     int has_oflow;
     int xfer_shared;                        // 1: no separate queue; serialise with gfx_queue
     VmaAllocator vma;
@@ -155,6 +157,8 @@ void vk_lat_flip(uint64_t slot, int first, int game, uint64_t id);   // a host p
 void vk_lat_swapchain(int begin, VkSwapchainKHR sc);             // around vkCreateSwapchainKHR (it retires the old)
 void vk_pstate_init(VkPhysicalDevice phys);   // vk_pstate.c: an AMD GPU's clocks held (MKW_GPU_CLOCKS), after the device
 void vk_pstate_frame(void);                   // each present: MKW_GPU_CLOCKS=ab switches with the A/B blocks
+void vk_pstate_shutdown(void);                // before device/VMA teardown
+void vk_pstate_activity(void);                // queue submission heartbeat for idle clock keeper
 void vk_lat_device(VkDevice device, int has_present_wait);                        // after the device: starts the present wait thread
 // vk_present_blit for frame generation: presents already waiting stay waiting, so the frames of one game frame are
 // all blitted at once and each vk_present_flip then queues the next at its time.
@@ -286,11 +290,15 @@ void vk_mem_pick(VkMemSpan *sp);
 void vk_mem_gpu_wrote(const VkMemSpan *sp, uint64_t size);
 // Uniform blocks as of the submit call (vk_usnap.c): vk_exec_record copies the uniform ranges a submission binds before
 // it records, ubo bindings take the copy (0: not copied, bind memory), GPU writes of the replay drop the copies they touch.
-void vk_usnap_take(const uint64_t *handles, int n);   // MKW_USNAP_AT_SUBMIT (vk_usnap_take.c), on the submitting thread
+void *vk_usnap_take(const uint64_t *handles, int n);  // MKW_USNAP_AT_SUBMIT (vk_usnap_take.c), on the submitting thread:
+                                                      // the copy, which travels with the submission (NULL none)
+void vk_usnap_take_use(void *take);                   // the replay thread, before recording: the next one to begin
 void vk_usnap_begin(const uint64_t *handles, int n, uint64_t fence);
 void vk_usnap_join(void);   // MKW_USNAP_SPLIT: the whole snapshot of the submission in place (replay thread)
 void vk_usnap_end(uint64_t fence);
 int vk_usnap_find(uint64_t addr, uint64_t n, uint64_t align, VkDescriptorBufferInfo *out);
+uint64_t vk_usnap_ssbo_max(void);   // MKW_USNAP_SSBO: storage buffers up to this size in the uniform snapshot, 0 none
+uint64_t vk_usnap_vbuf_max(void);   // MKW_USNAP_VBUF: vertex buffers in the snapshot (bytes, 0 off)
 void vk_usnap_drop(uint64_t addr, uint64_t n);   // the replay makes the GPU write [addr, addr+n) of guest memory
 uint64_t vk_usnap_gen(void);                      // changes whenever a binding may resolve differently
 const uint8_t *vk_usnap_peek(uint64_t addr, uint64_t n, uint64_t align);   // vk_usnap_find's host copy, uncounted
@@ -375,15 +383,22 @@ int vk_mem_resolve(uint64_t addr, uint64_t size, VkMemSpan *out);   // 1 when al
 int vk_mem_virt_phys(uint64_t addr, uint64_t *phys);   // virtual pool page at addr: 1 and the GPU address it maps to
 
 // Sparse textures as Vulkan sparse images (vk_sparse.c). create: 1 and *img for a sparse texture of a virtual pool
-// whose format has standard sparse blocks (MKW_SPARSE_IMAGES=0 off); its tiles follow every MapVirtual (remap). order:
-// queue lock held, before each graphics-queue submission: the changed bindings (binds), behind every earlier submission,
-// and the wait and signal of that submission on the sparse order timeline.
+// whose format has standard sparse blocks (MKW_SPARSE_IMAGES=0 off), -1 when a large one does not fit the sparse
+// address space (no non-sparse fallback: the caller shows a zero stand-in), 0 when it is not a sparse texture; *levels
+// and *layers are the image's level and layer counts (1 level when the full chain did not fit; all 68 layers stay, see
+// vk_sparse_create). Its tiles follow every MapVirtual (remap). order: queue lock held, before each graphics-queue
+// submission: the changed bindings (binds), behind every earlier submission, and the wait and signal of that
+// submission on the sparse order timeline.
 void vk_texture_report(uint64_t addr);   // MKW_CTL "tex ADDR": textures over addr (vk_texture.c)
 typedef struct { uint32_t first; VkImageAspectFlags aspect; VkDeviceSize zero_bytes; } VkSparseTail;
 int vk_sparse_create(const VkImageCreateInfo *ci, const nvn_texdesc *d, uint64_t addr, uint64_t size, VkImage *img,
-                     VkSparseTail *tail);
+                     VkSparseTail *tail, uint32_t *levels, uint32_t *layers);
 void vk_sparse_shutdown(void);   // after textures, retired work and device idle; before the VMA allocator
-uint64_t vk_sparse_destroy(VkImage img);   // the submission its binds are done by (0: none)
+// The submission the image's binds are done by (0: none), and its private mip tail's allocation, which the caller defers
+// behind that fence and frees after the image (destroy_tex): the tail's memory must outlive the image's opaque mip-tail
+// bind, or the next vkDestroyImage walks a VkDeviceMemory that is already gone.
+uint64_t vk_sparse_destroy(VkImage img, VmaAllocation *tail);
+void vk_sparse_tail_free(void *alloc);   // vk_defer_call target: vmaFreeMemory of a tail from vk_sparse_destroy
 int vk_sparse_is(VkImage img);   // 1: img is a sparse image made by vk_sparse_create
 // Tile slots live, slots that found no memory, tile blocks placed outside device-local memory (probe-vkmem, #63).
 void vk_sparse_counts(int64_t *slots, int64_t *failed, int64_t *host_blocks);

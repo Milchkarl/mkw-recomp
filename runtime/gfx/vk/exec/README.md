@@ -28,3 +28,6 @@ and dispatches, descriptors, and their parallel recording.
 | `vk_mesh_cs.c` | Task/mesh as compute without mesh shaders: VRAM buffers per submit, compaction pipeline and whether a draw takes that path (`MKW_MESH_COMPUTE`) |
 | `vk_ind_read.c` | Diagnostics `MKW_IND_READ` (indirect arguments the GPU used, copied at the end of each pass) and `MKW_IND_BARRIER` (their barriers without copies) |
 | `vk_temporal.h`, `vk_temporal.c`, `vk_tmp_ffx.cpp` | `MKW_TEMPORAL=dlss\|fsr3`: NVIDIA DLSS (NGX from the driver) or AMD FSR 3.1 (FidelityFX API DLLs, `vk_tmp_ffx.cpp`) in the place of the game's upscale from its 3D resolution to its screen's: jitter, camera vectors (`shaders/temporal/tmp_mv.comp`), upscale. FSR generation keeps the official provider and substitutes the embedded source-built game-vector kernel only for its SHA-256-matched 3.1.6 shader: verified stationary surfaces win equal-depth vector ties. `tools/ffx/builder/build.py` reproduces the kernel; `MKW_FFX_STILL_TIE=0` disables it for comparison. Explicit `MKW_FFX_FG_LIBRARY` selects a diagnostic generation provider independently of the upscaler |
+
+At 1080p DLSS Quality, the 3- and 4-player upscales share a 1920×1080 image but write one 960×540 quadrant at a time.
+DLSS evaluates each 640×360 view with a separate history and writes only its quadrant, without retargeting the shared image.
