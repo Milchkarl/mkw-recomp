@@ -241,6 +241,29 @@ int mem_trap_init(void) {   // memory_int.h
     return trap_ok > 0;
 }
 
+// The map for MKW_EARLY_READ's watches only (trapped 2): a watch makes a page no-access and gives its protection back
+// at the first touch, which needs no write through a protection (plat_mem_poke). Where read traps work it is their
+// map; on Windows (no plat_mem_poke) the map is allocated for the watches alone, lazily committed (plat_mem_alloc_lazy:
+// 128 MiB for the whole guest range, of which a few MiB are touched), and read traps, base traps and spilled pages stay
+// off (mem_trap_init answers 0 there). The game running a frame ahead of the recording (MKW_FENCE_EARLY) needs the
+// watches: on Windows the frame was game, recording and GPU in a row, 18-19 ms in a 24-kart Grand Prix (tl-gp-1080,
+// 27/11/2026), with the GPU idle half of it.
+static int watch_ok = -1;
+
+int mem_watch_init(void) {   // memory_int.h
+    if (watch_ok < 0) {
+        if (mem_trap_init()) watch_ok = 1;   // (first: it decides trap_ok while the map is still unallocated)
+        else {
+#ifdef _WIN32
+            if (plat_page_size() == PAGE) trapped = plat_mem_alloc_lazy(RT_ADDRESS_LIMIT / PAGE);
+#endif
+            watch_ok = trapped != NULL;
+            if (watch_ok) rt_log("mem: early-read watches on without read traps (no-access pages, faults routed back)");
+        }
+    }
+    return watch_ok > 0;
+}
+
 int mem_trap(uint64_t a, uint64_t n, const void *src) {
     if (!n || !watched(a, n)) return 0;
     if (!mem_trap_init()) return 0;
@@ -345,6 +368,22 @@ void mem_io_end(uint64_t a, uint64_t n) {
     if (i < IO_N) io[i].lo = io[i].hi = 0;
     else io_lost--;
     plat_mutex_unlock(&frz_lock);
+}
+
+// Before the kernel reads guest memory (a file write, a socket send, setsockopt): a trapped page (a read trap, an
+// MKW_EARLY_READ watch, a base trap or a spilled page) is no-access, and the kernel does not fault into the handler
+// on it: Windows' WriteFile and send fail with ERROR_NOACCESS / WSAEFAULT and Linux's with EFAULT (fs_host.c then
+// stops the run: "host save write failure"). Each such page is touched here first, from user mode, so the fault does
+// what the game's own read would: a watch waits for its writer as MKW_EARLY_READ says and gives the page back, a
+// trap fills it. Outside frz_lock (the fault takes it); the map is read without it: a page trapped after this look is
+// one a submit made after the buffer was handed over, as when the game reads it itself.
+void mem_io_read(uint64_t a, uint64_t n) {
+    mem_commit_range(a, n);
+    if (!n || !trapped || a >= RT_ADDRESS_LIMIT) return;
+    uint64_t end = a + n < RT_ADDRESS_LIMIT ? a + n : RT_ADDRESS_LIMIT;
+    for (uint64_t p = a & ~(PAGE - 1); p < end; p += PAGE)
+        if (__atomic_load_n(&trapped[p / PAGE], __ATOMIC_RELAXED))
+            (void)*(volatile const uint8_t *)(uintptr_t)(p < a ? a : p);
 }
 
 int mem_share(uint64_t lo, uint64_t hi, const PlatShared *s, uint64_t off) {
@@ -461,8 +500,9 @@ static int lazy_fault(uint64_t a, int write) {
     uint64_t end, p = a & ~(PAGE - 1);
     // A committed page: another thread that touched the same 2 MiB may have committed it after this access faulted,
     // and the back end may have frozen it again since (a commit's thaw holds nothing). A read retries on a readable
-    // page, since no hook follows this one for reads (win32_mem.c fault_veh): it went to the crash handler. A write
-    // goes on to thaw_fault, which retries a read-write page and thaws a frozen one; any other fault (a guard) goes on.
+    // page here, before the fault hook (win32_mem.c fault_veh sends reads on to it too, for MKW_EARLY_READ's watches)
+    // would take it for a watch. A write goes on to thaw_fault, which retries a read-write page and thaws a frozen one;
+    // any other fault (a guard or a watch) goes on.
     int st = plat_mem_state(p, p + PAGE, &end);
     if (st != PLAT_MEM_RESERVED) return !write && st >= PLAT_PROT_READ;
     plat_mutex_lock(&lock);
@@ -537,6 +577,19 @@ static void reexec_or_fail(const char *what) {
     plat_reexec();
 }
 
+// A replay whose layout differs from its capture's (cap_replay.c): the process starts over asking for the capture's
+// bases (MKW_MEM_AT, mem_init above). The offsets stay here: the caller knows heap and alias bases only. 0: the
+// re-exec budget is spent (or the bases make no sense) and the caller reports the mismatch as before.
+int mem_relayout_reexec(uint64_t heap_base, uint64_t alias_base) {
+    const char *e = cfg_get("MKW_REEXEC");
+    if ((e ? atoi(e) : 0) >= REEXEC_LIMIT || heap_base < HEAP_OFF || !alias_base) return 0;
+    char buf[48];
+    snprintf(buf, sizeof buf, "%llx,%llx", (unsigned long long)(heap_base - HEAP_OFF), (unsigned long long)alias_base);
+    plat_setenv("MKW_MEM_AT", buf);
+    reexec_or_fail("the capture's guest layout");
+    return 1;   // not reached: reexec_or_fail re-executes or fails
+}
+
 void mem_init(void) {
     if (L.pool) return;
     // Fixed window: modules, kernel region, host-function addresses.
@@ -550,7 +603,21 @@ void mem_init(void) {
     if (!reserve_at(RT_HOSTFN_BASE, RT_HOSTFN_SIZE, 0)) reexec_or_fail("the host-function window");
 
     // Stack and heap block, then the alias region above it, both searched below the module window.
+    // MKW_MEM_AT=<low>,<alias> (hex; mem_relayout_reexec, cap_replay.c): the bases the capture's run found, tried
+    // first so a replay's layout matches the capture's; a taken or malformed value warns and the search goes on as
+    // before (storm2, 30/11/2026: on Windows a game run and a replay run land the low block apart every time).
     uint64_t low = 0, alias = 0;
+    const char *at_env = cfg_get("MKW_MEM_AT");   // before cfg_init: the environment only, as MKW_REEXEC above
+    if (at_env && *at_env) {
+        unsigned long long l = 0, a = 0;
+        if (sscanf(at_env, "%llx,%llx", &l, &a) == 2 && l && a) {
+            if (reserve_at(l, LOW_SIZE, 1)) low = l;
+            if (low && reserve_at(a, ALIAS_SIZE, 1)) alias = a;
+            if (!low || !alias) rt_log("mem: MKW_MEM_AT %s is taken here: the usual search", at_env);
+        } else {
+            rt_log("mem: MKW_MEM_AT '%s' is not <low>,<alias> in hex: ignored", at_env);
+        }
+    }
     for (uint64_t at = LOW_SEARCH_FROM; at + LOW_SIZE <= mods_lo && !low; at += GiB)
         if (reserve_at(at, LOW_SIZE, 1)) low = at;
     if (!low) reexec_or_fail("a 6 GiB stack and heap block below 2^39");

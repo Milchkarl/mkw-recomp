@@ -29,7 +29,7 @@
 
 static SDL_Window *g_win;
 static uint32_t g_ev_base;               // SDL_RegisterEvents: the user events below
-enum { EV_RUN, EV_SETTINGS, EV_CLOSE, EV_COUNT };
+enum { EV_RUN, EV_SETTINGS, EV_CLOSE, EV_TO_START, EV_COUNT };
 static PlatEvent g_video_ready;          // manual-reset: SDL video is up (or failed)
 static int g_video_ok;
 static char g_video_err[512];   // why not, for the player (cfg_video_failed)
@@ -117,6 +117,11 @@ void gfx_window_request_close(void) {
     if (g_win) post(EV_CLOSE);
 }
 
+// Close game: the same end on the window thread, then the start screen again (gfx_present.c, main.c).
+void gfx_window_request_to_start(void) {
+    if (g_win) post(EV_TO_START);
+}
+
 // ---- the display's refresh rate and size
 static void refresh_rate_update(void) {
     const SDL_DisplayMode *m = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(g_win));
@@ -174,6 +179,7 @@ static void handle(const SDL_Event *e) {
         return;
     }
     if (e->type == g_ev_base + EV_CLOSE) gfx_window_closed();
+    if (e->type == g_ev_base + EV_TO_START) gfx_window_closed_to_start();
     if (!g_win) return;
     input_sdl_event(e);
     menu_sdl_event(e);

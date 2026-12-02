@@ -204,7 +204,7 @@ void usnap_collect(RngVec *v, const op_hdr *h, int depth) {
         // MKW_USNAP_SSBO: small storage buffers too (vk_usnap_ssbo), bound from the copy where the shader only reads them
         if (h->op == OP_BIND_UBO || (h->op == OP_BIND_SSBO && usnap_ssbo_wanted((const p_bind_buf *)a))) {
             const p_bind_buf *b = a;
-            collect_add(v, b->addr, b->size);
+            collect_add(v, b->addr, h->op == OP_BIND_UBO && b->size > UBO_RANGE ? UBO_RANGE : b->size);
         }
         if (h->op == OP_BIND_VBUF && vk_usnap_vbuf_max() && ext_on()) {
             const p_bind_vbuf *b = a;
@@ -451,7 +451,7 @@ static void collect_upto(RngVec *v, const op_hdr *h, int depth, int *left) {
             const p_bind_buf *b = a;
             if (b->addr && b->size) {
                 if (v->n == v->cap) v->r = grow(v->r, &v->cap, sizeof *v->r);
-                uint64_t m = b->size < MAX_RANGE ? b->size : MAX_RANGE;
+                uint64_t m = b->size < UBO_RANGE ? b->size : UBO_RANGE;
                 v->r[v->n++] = (Rng){b->addr & ~(uint64_t)(ALIGN - 1), b->addr + m};
             }
         }
@@ -628,8 +628,10 @@ static int snap_full(const uint64_t *handles, int n, uint64_t fence, UsnapTake *
     return 1;
 }
 
+static void hits_flush(void);
 void vk_usnap_end(uint64_t fence) {
     p2_join();
+    hits_flush();
     if (U.arena) vk_completion_add(fence, arena_done, U.arena), U.arena = NULL;
     if (H.arena) vk_completion_add(fence, arena_done, H.arena), H.arena = NULL;
     H.nreg = 0;
@@ -650,6 +652,18 @@ static int first_in(const Reg *reg, int nreg, uint64_t a) {
 }
 static int first_above(uint64_t a) { return first_in(U.reg, U.nreg, a); }
 
+// MKW_COUNT_LOCAL (vk_mem_log.c): a hit is counted by its thread and added to U.hits when the thread's chunk
+// (vk_usnap_log(NULL)) or the submission (vk_usnap_end) ends: U.hits++ was a write to one shared line at each of a
+// draw's uniform bindings, from every chunk thread.
+static _Thread_local uint64_t hits_t;
+static inline void hit_count(void) {
+    if (vk_count_local()) hits_t++;
+    else U.hits++;
+}
+static void hits_flush(void) {
+    if (hits_t) __atomic_fetch_add(&U.hits, hits_t, __ATOMIC_RELAXED), hits_t = 0;
+}
+
 int vk_usnap_find(uint64_t addr, uint64_t n, uint64_t align, VkDescriptorBufferInfo *out) {
     if (!U.on || !n) return 0;
     if (split_now) {   // the head, on the replay thread: from the first batch until the whole snapshot is there
@@ -658,7 +672,7 @@ int vk_usnap_find(uint64_t addr, uint64_t n, uint64_t align, VkDescriptorBufferI
             const Reg *r = i < H.nreg ? &H.reg[i] : NULL;
             if (r && r->drop_at > vk_exec_op_pos() && addr >= r->lo && addr + n <= r->hi && !((r->off + addr - r->lo) % align)) {
                 *out = (VkDescriptorBufferInfo){H.arena->buf, r->off + (addr - r->lo), n};
-                U.hits++;
+                hit_count();
                 return 1;
             }
         }
@@ -674,7 +688,7 @@ int vk_usnap_find(uint64_t addr, uint64_t n, uint64_t align, VkDescriptorBufferI
     uint64_t off = r->off + (addr - r->lo);
     if (off % align) return 0;
     *out = (VkDescriptorBufferInfo){U.arena->buf, off, n};
-    U.hits++;
+    hit_count();
     if (ulog) log_add(&ulog->hit, &ulog->nhit, &ulog->chit, i), log_add(&ulog->hpos, &ulog->nhpos, &ulog->chpos, (int)vk_exec_op_pos());
     return 1;
 }
@@ -704,7 +718,10 @@ static void log_add(int **a, int *n, int *cap, int v) {
     (*a)[(*n)++] = v;
 }
 
-void vk_usnap_log(VkUsnapLog *l) { ulog = l; }
+void vk_usnap_log(VkUsnapLog *l) {
+    ulog = l;
+    if (!l) hits_flush();   // (a chunk's end)
+}
 int vk_usnap_regions(void) { return U.on ? (p2_join(), U.nreg) : 0; }
 uint64_t vk_usnap_drop_at(int region) { return __atomic_load_n(&U.reg[region].drop_at, __ATOMIC_ACQUIRE); }
 

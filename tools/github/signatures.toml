@@ -241,3 +241,9 @@ wiki = "linux-error-while-loading-shared-libraries-libvpxso6"
 all = ["libvpx.so.6", "cannot open shared object file"]
 fixed = "v0.1.19"
 what = "Linux: the game closes at once (code 127) because the system has no libvpx.so.6, which the package's lib/ folder holds"
+
+[[signature]]
+issue = 1004
+wiki = "racing-wheel-crash-in-sdl3dll-right-after-pressing-play-reading-address-0x30"
+all = ["SDL3.dll+0x1d9de5", "reading address 0x30"]
+what = "with a force feedback wheel, the start screen and its wheel thread both free the wheel's effect at Play (`SDL3.dll+0x1d9de5`)"

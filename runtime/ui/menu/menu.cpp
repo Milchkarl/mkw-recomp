@@ -27,6 +27,7 @@
 #include "ui/menu/option_rows.h"
 #include "ui/menu/perf_lows.h"
 #include "ui/menu/text_entry.h"
+#include "ui/overlay/overlay.h"   // ui/overlay: the native overlay (MKW_UI=native) in the menu's place
 
 extern "C" {
 #include "cfg.h"
@@ -231,6 +232,7 @@ static int vk_up(const MenuTarget *t) {
 // Made again when the window height changes; the old texture goes after the queue is idle (CreateFontsTexture).
 static int fonts_up(float scale) {
     menu_look_fonts(scale);
+    overlay_fonts(scale);   // ui/overlay: the native overlay's fonts into the same atlas
     vk_queue_lock();   // the upload submits on the queue and waits for it
     int ok = ImGui_ImplVulkan_CreateFontsTexture();
     vk_queue_unlock();
@@ -722,6 +724,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     perf_tick(plat_now_ns(), frame, t);
     text_entry_test(frame);
     classic_poll();   // MKW_CLASSIC_GP or _VS changed: the cups and routes in the game's memory (core/hacks/classic.c)
+    if (overlay_switch()) g_font_scale = 0, g_reset.store(1);   // the other interface chosen: its fonts, a fresh menu
     bool open = g_open.load(std::memory_order_relaxed);
     if (!open) {
         if (g_save_pending) g_save_pending = opt_save_tick(1);   // closed: the last change goes to mkw.ini now
@@ -731,7 +734,8 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
             settings_select(0);
             set_open(1);
             open = true;
-        } else if (!g_perf_mode && !menu_notice_shown() && !text_entry_up() && !plugins_overlay_wanted()) {
+        } else if (!g_perf_mode && !menu_notice_shown() && !text_entry_up() && !plugins_overlay_wanted() &&
+                   !overlay_wanted()) {   // ui/overlay: the native overlay's toasts and its closing
             return 0;
         }
     }
@@ -793,10 +797,11 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     float perf_box[4];
     perf_rect(t, scale, perf_box);
     plugins_overlay_draw((float)t->width, (float)t->height, scale, perf_box);
-    if (open) layout_menu(t->width, t->height, scale);
+    int native = overlay_frame(t, open);   // ui/overlay: 1: the native overlay drew, the game's text entry included
+    if (!native && open) layout_menu(t->width, t->height, scale);
     perf_draw(t, scale);
     menu_notice_draw((float)t->width, scale);
-    text_entry_draw((float)t->width, (float)t->height, scale);
+    if (!native) text_entry_draw((float)t->width, (float)t->height, scale);   // the classic keypad
     ImGui::Render();
     plugins_overlay_submit();   // the plugins' drawings, under every list of ours
     if (open) g_save_pending = opt_save_tick(0);

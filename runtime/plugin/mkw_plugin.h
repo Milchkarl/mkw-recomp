@@ -400,6 +400,12 @@ typedef struct MkwPluginApi {
     // plugin can refuse its session then. The other bits are never returned. locked 0: as the settings say again;
     // returns 0. Any thread, as often as wanted (idempotent; the log says only what changed).
     int (*hacks_lock)(int locked);
+
+    // ---- named extensions (no version of their own in MKW_PLUGIN_API_VERSION: there when size reaches it)
+    // The table of the extension name at version or newer (an extension only grows, as this table), NULL when this
+    // runtime has none: "ui" is mkw_ui.h's MkwUiApi (pages, tabs, home items and toasts drawn by the runtime). The
+    // table is this plugin's and stays valid until the process ends. Any thread, from mkw_plugin_init on.
+    const void *(*extension)(const char *name, uint32_t version);
 } MkwPluginApi;
 
 enum {   // hacks_lock's result bits (it returns SEED and LOGIC_HZ only; the others name the hacks for completeness)

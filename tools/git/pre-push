@@ -14,7 +14,9 @@ while read -r local_ref local_sha _remote_ref _remote_sha; do
     [[ $local_sha =~ ^0+$ ]] && continue  # deleting the tag
     git show "$local_sha^{commit}:CHANGELOG.md" > "$tmp/CHANGELOG.md"
     if ! python3 "$root/tools/build/notes.py" --version "$version" --changelog "$tmp/CHANGELOG.md" --out "$tmp/notes.md"; then
-        echo "pre-push: v$version's CHANGELOG.md section would fail release.yml (### Tested says TODO until the setup check)" >&2
+        echo "pre-push: v$version's CHANGELOG.md section would fail release.yml; until the setup check its end is" >&2
+        echo "  ### Tested" >&2
+        echo "  - (from the packages, after \`prep_check.py --draft\` on Linux and Windows)" >&2
         status=1
     fi
 done

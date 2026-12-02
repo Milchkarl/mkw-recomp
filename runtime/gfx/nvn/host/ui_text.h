@@ -332,7 +332,54 @@ typedef enum {
     // the start screen's own file browser (launcher_browse.cpp): pick the folder shown, a folder with nothing to show,
     // one that cannot be listed
     UI_BROWSE_USE, UI_BROWSE_EMPTY, UI_BROWSE_UNREADABLE,
-    UI_MENU_LAST_ID = UI_BROWSE_UNREADABLE,
+    // the native start screen's smaller pages (ui/pages: setup, update, profiles, whats_new, about, tools): their
+    // header titles, the welcome of a first run, Rename, and the About and What's new pages' own lines (What's new: the
+    // link to every release, a release card's marks, the line while the releases are asked for and when none is known);
+    // CREDIT_* name who made what
+    UI_PAGE_ABOUT, UI_PAGE_DONE, UI_SETUP_WELCOME, UI_PLAYER_RENAME,
+    UI_ABOUT_NOT_AFFILIATED, UI_ABOUT_LICENCES, UI_ABOUT_LICENCE_FILES, UI_ABOUT_CREDITS, UI_ABOUT_CREDIT_RECOMP,
+    UI_ABOUT_CREDIT_UI,
+    UI_WHATS_NEW_ALL, UI_WHATS_NEW_THIS, UI_WHATS_NEW_UNRELEASED, UI_WHATS_NEW_PRERELEASE, UI_WHATS_NEW_LOADING,
+    UI_WHATS_NEW_EMPTY,
+    // the native start screen's home (ui/pages/home/home.cpp): the Get Mods tile, a tile's Ready and Needs attention marks,
+    // the update tile's New, the dock's Window (out of fullscreen); and the shell's toast when a mod's pages faulted
+    UI_HOME_GET_MODS, UI_HOME_READY, UI_HOME_ATTENTION, UI_HOME_NEW, UI_HOME_WINDOW, UI_SHELL_MOD_FAULT,
+    // the native Mods page (ui/pages/mods/mods_view.cpp): its filters, a line's Update button and Code mark, its
+    // hints, and a mod's details
+    UI_MODS_FILTER_ALL, UI_MODS_FILTER_UPDATES, UI_MODS_FILTER_NONE, UI_MODS_RESTART, UI_MODS_UPDATE, UI_MODS_CODE,
+    UI_MODS_THEME, UI_MODS_THEME_NOW,
+    UI_MODS_HINT_TOGGLE, UI_MODS_ALL_OFF, UI_MODS_ALL_ON, UI_MODS_ENABLED, UI_MODS_ABOUT, UI_MODS_CONTENTS,
+    // the native Get Mods page (ui/pages/get_mods/get_mods_view.cpp): a mod's sections, the pager's buttons, the blurred
+    // pictures' note, the order's label, and the install's card and result (the rest are the older tab's UI_GB_*)
+    UI_GB_FILES, UI_GB_DESCRIPTION, UI_GB_PREV, UI_GB_NEXT, UI_GB_BLURRED, UI_GB_SORT, UI_GB_DOWNLOADING,
+    UI_GB_INSTALLING, UI_GB_INSTALLED, UI_GB_FAILED,
+    // the native in-game overlay (ui/overlay/overlay_view.cpp): its Game tab, the tile that goes back to the game and
+    // the tile's mark, the line under the question before Quit game, and the note over the Mods tab's list
+    UI_OVERLAY_GAME, UI_OVERLAY_BACK_TO_GAME, UI_OVERLAY_IN_GAME, UI_OVERLAY_QUIT_BODY, UI_OVERLAY_MODS_NOTE,
+    // the two answers of that question when a start screen started the game: the game alone ends and the start
+    // screen comes back, or everything ends
+    UI_OVERLAY_CLOSE_GAME, UI_OVERLAY_QUIT_APP,
+    // an address a mod asked to open in the browser and the system could not (ui/shell/view/shell_feed.cpp): the card's
+    // title over the address, and its button that puts the address on the clipboard
+    UI_SHELL_URL_TITLE, UI_SHELL_URL_COPY,
+    // the native UI's file explorer (ui/pages/explorer/explorer.cpp): the path row, the columns, the footer's button that opens
+    // the folder in the system's file manager, why a list is empty, the places, the hints, and what each pick asks for
+    UI_EXPL_UP, UI_EXPL_GO, UI_EXPL_PATH_TITLE, UI_EXPL_PLACES, UI_EXPL_COL_NAME, UI_EXPL_COL_MODIFIED, UI_EXPL_COL_SIZE,
+    UI_EXPL_OPEN_SYSTEM, UI_EXPL_EMPTY_FOLDER, UI_EXPL_EMPTY_HIDDEN, UI_EXPL_DENIED, UI_EXPL_MISSING, UI_EXPL_NOT_FOUND,
+    UI_EXPL_TRUNCATED, UI_EXPL_FOLDER_ONLY, UI_EXPL_HOME, UI_EXPL_DOWNLOADS, UI_EXPL_DESKTOP, UI_EXPL_DOCUMENTS, UI_EXPL_STEAM,
+    UI_EXPL_ROOT, UI_EXPL_COMPUTER, UI_EXPL_DRIVE, UI_EXPL_REMOVABLE, UI_EXPL_NETWORK, UI_EXPL_FREE, UI_EXPL_HINT_PLACES,
+    UI_EXPL_HINT_LIST, UI_EXPL_HINT_ALL, UI_EXPL_HINT_FEWER, UI_EXPL_HINT_USE, UI_EXPL_HINT_SYSTEM, UI_EXPL_NOTE_ZIP,
+    UI_EXPL_NOTE_FOLDER, UI_EXPL_NOTE_GAME, UI_EXPL_NOTE_CONTENT,
+    // a mod's details (ui/pages/mods/mods_view.cpp) from what GameBanana said of it when it was installed
+    UI_MODS_VERSION, UI_MODS_CATEGORY, UI_MODS_INSTALLED_FILE, UI_MODS_INSTALLED_ON, UI_MODS_LIKES, UI_MODS_DOWNLOADS,
+    UI_MODS_VIEWS,
+    // which start screen and menu (settings_tabs.cpp tab_general, mkw.ini [ui] shell: the classic one or the new one),
+    // the new one's theme and contrast, and the classic start screen's card that offers the new one (launcher.cpp)
+    UI_MENU_SHELL, UI_MENU_SHELL_DESC, UI_MENU_SHELL_CLASSIC, UI_MENU_SHELL_NATIVE, UI_MENU_UI_THEME,
+    UI_MENU_UI_THEME_DESC, UI_MENU_THEME_LIGHT, UI_MENU_THEME_DARK, UI_MENU_UI_CONTRAST, UI_MENU_UI_CONTRAST_DESC,
+    UI_MENU_CONTRAST_LOW, UI_MENU_CONTRAST_NORMAL, UI_MENU_CONTRAST_HIGH, UI_MENU_CONTRAST_HIGHER,
+    UI_LAUNCH_NEWUI_TITLE, UI_LAUNCH_NEWUI_BODY, UI_LAUNCH_NEWUI_TRY,
+    UI_MENU_LAST_ID = UI_LAUNCH_NEWUI_TRY,
     UI_TEXT_COUNT
 } UiTextId;
 

@@ -155,9 +155,18 @@ int cap_replay_main(int argc, char **argv) {
     cap_in_read(in, &m, sizeof m);
     const RtGuestLayout *L = mem_layout();
     if (m.magic != CAP_MAGIC || m.version != CAP_VERSION) rt_fatal("cap: %s is not a version %u capture", path, CAP_VERSION);
-    if (m.heap_base != L->heap.base || m.alias_base != L->alias.base || m.stack_base != L->stack.base)
-        rt_fatal("cap: guest layout differs from the capture's (heap %#llx here, %#llx there)",
-                 (unsigned long long)L->heap.base, (unsigned long long)m.heap_base);
+    if (m.heap_base != L->heap.base || m.alias_base != L->alias.base || m.stack_base != L->stack.base) {
+        // The low block and alias region are searched at the boot, so another process can land them elsewhere
+        // (storm2, 30/11/2026, Windows: a game run's capture against a fresh replay run, every retry): start over
+        // asking for the capture's bases (MKW_MEM_AT) before giving up.
+        rt_log("cap: guest layout differs from the capture's (heap %#llx here, %#llx there; alias %#llx/%#llx): "
+               "starting over with the capture's bases",
+               (unsigned long long)L->heap.base, (unsigned long long)m.heap_base,
+               (unsigned long long)L->alias.base, (unsigned long long)m.alias_base);
+        if (!mem_relayout_reexec(m.heap_base, m.alias_base))
+            rt_fatal("cap: guest layout differs from the capture's (heap %#llx here, %#llx there)",
+                     (unsigned long long)L->heap.base, (unsigned long long)m.heap_base);
+    }
     // DeviceSetDepthMode runs once at the boot: without it a z = -w full-screen quad (the final upscale) is clipped
     // and the frame is black (the title and race captures, 07/11/2026).
     nvn_depth_minus_w_set((int)m.depth_minus_w);

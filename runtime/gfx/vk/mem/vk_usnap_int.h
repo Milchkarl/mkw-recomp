@@ -6,7 +6,11 @@
 #include "nvn_api.h"
 
 #define ALIGN 256u
-#define MAX_RANGE (64u << 10)
+// MAX_RANGE: the largest storage or vertex range copied (MKW_USNAP_SSBO / MKW_USNAP_VBUF): a tree's per-instance data is
+// double-buffered in two halves of 80 KiB (nvn_api_obj.c MKW_ACQUIRE_GPU), which the copy has to hold for the game to
+// run ahead of the GPU. Uniform blocks stay at UBO_RANGE, all a binding can show a shader.
+#define MAX_RANGE (256u << 10)
+#define UBO_RANGE (64u << 10)
 #define CALL_DEPTH 16
 
 typedef struct { uint64_t lo, hi; } Rng;

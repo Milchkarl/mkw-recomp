@@ -18,6 +18,32 @@
 
 DrawRecent recent[RECENT_N];   // recent_note (vk_draw_internal.h)
 volatile uint32_t recent_at;
+// MKW_COUNT_LOCAL: the recording threads' own rings, in the order of their first draw (the replay thread, then the
+// chunk threads); never freed, a thread keeps its ring.
+#define RECENT_THREADS 32
+_Thread_local DrawRecentRing *recent_mine;
+static DrawRecentRing *recent_rings[RECENT_THREADS];
+static int recent_nrings;
+static PlatMutex recent_lock = PLAT_MUTEX_INIT;
+
+DrawRecentRing *recent_thread(void) {
+    DrawRecentRing *g = calloc(1, sizeof *g);
+    plat_mutex_lock(&recent_lock);
+    if (g && recent_nrings < RECENT_THREADS) recent_rings[recent_nrings++] = g;
+    else free(g), g = NULL;   // (more recording threads than rings: this one notes in the shared ring)
+    plat_mutex_unlock(&recent_lock);
+    return recent_mine = g;
+}
+
+static void recent_print(const DrawRecent *r, uint32_t n) {
+    for (uint32_t i = n > RECENT_N ? n - RECENT_N : 0; i < n; i++) {
+        char a[65], b[65] = "";
+        for (int k = 0; k < 32; k++) sprintf(a + 2 * k, "%02x", r[i % RECENT_N].key[0][k]);
+        if (r[i % RECENT_N].has_fs)
+            for (int k = 0; k < 32; k++) sprintf(b + 2 * k, "%02x", r[i % RECENT_N].key[1][k]);
+        rt_log("  %s %s", a, b);
+    }
+}
 
 // What the driver knows of the loss (VK_EXT_device_fault): on RADV the faulting GPU address and its kind, which a
 // player's log lacked (issues #4 and #5: "upload submit failed (-4)" and nothing else). Once per process.
@@ -59,13 +85,18 @@ void vk_exec_recent_log(void) {
     fault_log();
     vk_crumbs_report();
     uint32_t n = __atomic_load_n(&recent_at, __ATOMIC_ACQUIRE), from = n > RECENT_N ? n - RECENT_N : 0;
-    rt_log("vk_exec: the last %u programs drawn or dispatched with (oldest first; prepared SPIR-V keys):", n - from);
-    for (uint32_t i = from; i < n; i++) {
-        char a[65], b[65] = "";
-        for (int k = 0; k < 32; k++) sprintf(a + 2 * k, "%02x", recent[i % RECENT_N].key[0][k]);
-        if (recent[i % RECENT_N].has_fs)
-            for (int k = 0; k < 32; k++) sprintf(b + 2 * k, "%02x", recent[i % RECENT_N].key[1][k]);
-        rt_log("  %s %s", a, b);
+    plat_mutex_lock(&recent_lock);
+    int rings = recent_nrings;
+    plat_mutex_unlock(&recent_lock);
+    if (n || !rings) {
+        rt_log("vk_exec: the last %u programs drawn or dispatched with (oldest first; prepared SPIR-V keys):", n - from);
+        recent_print(recent, n);
+    }
+    for (int t = 0; t < rings; t++) {   // MKW_COUNT_LOCAL: each recording thread's own
+        uint32_t nt = __atomic_load_n(&recent_rings[t]->at, __ATOMIC_ACQUIRE);
+        rt_log("vk_exec: the last %u programs recording thread %d of %d drew or dispatched with (oldest first; prepared "
+               "SPIR-V keys):", nt > RECENT_N ? RECENT_N : nt, t + 1, rings);
+        recent_print(recent_rings[t]->r, nt);
     }
 }
 
@@ -132,23 +163,61 @@ void ind_trace(VkExec *ex, const p_draw_idx_ind *d, const VkMemSpan *ip, const V
            (unsigned long long)d->ind, (unsigned long long)d->count, max, stride, args);
 }
 
-int vk_exec_draw_timing(char *buf, int size, double us_per_tick) {
+// The stage times of n draws: prepare_draw's (pd), bind_resources' (br) and the texture memo's counts (td).
+static int timing_fmt(char *buf, int size, double us_per_tick, const uint64_t *pd, const uint64_t *br, const uint64_t *td,
+                      uint64_t n) {
     static const char *const name[PD_N] = {"pass and scissor", "shaders", "feedback", "pipeline", "pipeline bind and state",
                                            "resources", "vertex buffers"};
     static const char *const brn[BR_N] = {"signature", "c0 and support", "uniform blocks", "storage buffers", "textures",
                                           "null check", "sets and pushes"};
     int k = 0;
-    for (int i = 0; i < PD_N && pd_n && k < size; i++)
-        k += snprintf(buf + k, (size_t)(size - k), "%s %s %.2f", i ? "," : "", name[i], (double)pd_tsc[i] / (double)pd_n * us_per_tick);
-    for (int i = 0; i < BR_N && pd_n && k < size; i++)
-        k += snprintf(buf + k, (size_t)(size - k), "%s %s %.2f", i ? "," : "; resources:", brn[i], (double)br_tsc[i] / (double)pd_n * us_per_tick);
-    if (pd_n && k < size)
+    for (int i = 0; i < PD_N && n && k < size; i++)
+        k += snprintf(buf + k, (size_t)(size - k), "%s %s %.2f", i ? "," : "", name[i], (double)pd[i] / (double)n * us_per_tick);
+    for (int i = 0; i < BR_N && n && k < size; i++)
+        k += snprintf(buf + k, (size_t)(size - k), "%s %s %.2f", i ? "," : "; resources:", brn[i], (double)br[i] / (double)n * us_per_tick);
+    if (n && k < size)
         k += snprintf(buf + k, (size_t)(size - k), "; textures per draw: memo hits %.2f (first in the submission %.2f), "
-                      "misses %.2f (%.2f us each), not memoised %.2f; hit %.3f us, lock %.3f us per draw", td_stat[0] / (double)pd_n, td_stat[1] / (double)pd_n,
-                      td_stat[2] / (double)pd_n, td_stat[2] ? (double)td_stat[4] / (double)td_stat[2] * us_per_tick : 0.0,
-                      td_stat[3] / (double)pd_n, td_stat[0] ? (double)td_stat[5] / (double)td_stat[0] * us_per_tick : 0.0,
-                      (double)td_stat[6] / (double)pd_n * us_per_tick);
+                      "misses %.2f (%.2f us each), not memoised %.2f; hit %.3f us, lock %.3f us per draw", td[0] / (double)n, td[1] / (double)n,
+                      td[2] / (double)n, td[2] ? (double)td[4] / (double)td[2] * us_per_tick : 0.0,
+                      td[3] / (double)n, td[0] ? (double)td[5] / (double)td[0] * us_per_tick : 0.0,
+                      (double)td[6] / (double)n * us_per_tick);
+    return k;
+}
+
+int vk_exec_draw_timing(char *buf, int size, double us_per_tick) {
+    int k = timing_fmt(buf, size, us_per_tick, pd_tsc, br_tsc, td_stat, pd_n);
     memset(td_stat, 0, sizeof td_stat);
     memset(pd_tsc, 0, sizeof pd_tsc), memset(br_tsc, 0, sizeof br_tsc), pd_n = 0;
+    return k;
+}
+
+// MKW_REPLAY_PAR_DRAW_TIMES (vk_exec.c): the counters above are per thread, so a chunk thread adds its own here when its
+// chunk ends, and they are reported apart from the replay thread's: what a draw costs on the chunk threads, by stage.
+static PlatMutex ct_lock = PLAT_MUTEX_INIT;
+static uint64_t ct_pd[PD_N], ct_br[BR_N], ct_td[7], ct_n;
+
+void vk_exec_draw_timing_chunk(void) {
+    if (!pd_n) return;
+    plat_mutex_lock(&ct_lock);
+    for (int i = 0; i < PD_N; i++) ct_pd[i] += pd_tsc[i];
+    for (int i = 0; i < BR_N; i++) ct_br[i] += br_tsc[i];
+    for (int i = 0; i < 7; i++) ct_td[i] += td_stat[i];
+    ct_n += pd_n;
+    plat_mutex_unlock(&ct_lock);
+    memset(td_stat, 0, sizeof td_stat);
+    memset(pd_tsc, 0, sizeof pd_tsc), memset(br_tsc, 0, sizeof br_tsc), pd_n = 0;
+}
+
+// The chunk threads' draws since the last call, and the sum of prepare_draw's stages per draw, before the stages.
+int vk_exec_draw_timing_chunks(char *buf, int size, double us_per_tick) {
+    plat_mutex_lock(&ct_lock);
+    uint64_t all = 0;
+    for (int i = 0; i < PD_N; i++) all += ct_pd[i];
+    int k = ct_n ? snprintf(buf, (size_t)size, " %llu draws, %.2f in all:", (unsigned long long)ct_n,
+                            (double)all / (double)ct_n * us_per_tick) : 0;
+    if (k > size) k = size;
+    k += timing_fmt(buf + k, size - k, us_per_tick, ct_pd, ct_br, ct_td, ct_n);
+    memset(ct_pd, 0, sizeof ct_pd), memset(ct_br, 0, sizeof ct_br), memset(ct_td, 0, sizeof ct_td), ct_n = 0;
+    plat_mutex_unlock(&ct_lock);
     return k;
 }

@@ -130,6 +130,8 @@ int plat_append_write(PlatAppend *f, const void *data, size_t n) {
     return k == (ssize_t)n;
 }
 
+void plat_append_close(PlatAppend *f) { close((int)(intptr_t)f - 1); }
+
 // Flushes the directory holding path, so a rename into it survives a crash.
 static void sync_dir_of(const char *path) {
     char dir[PATH_MAX];
@@ -399,3 +401,78 @@ int plat_temp_dir(char *out, size_t cap) {
     return snprintf(out, cap, "%.*s", (int)n, t) < (int)cap;
 }
 
+
+// ---- the file explorer's listing and volumes
+
+int plat_dir_list(const char *dir, int (*cb)(const PlatDirEntry *e, void *ctx), void *ctx) {
+    DIR *d = opendir(dir);
+    if (!d) return errno == ENOENT || errno == ENOTDIR ? PLAT_DIR_MISSING : errno == EACCES || errno == EPERM ? PLAT_DIR_DENIED : PLAT_DIR_ERROR;
+    for (struct dirent *de; (de = readdir(d));) {
+        if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, "..")) continue;
+        struct stat st, target;
+        if (fstatat(dirfd(d), de->d_name, &st, AT_SYMLINK_NOFOLLOW)) continue;
+        PlatDirEntry e;
+        e.name = de->d_name;
+        e.link = S_ISLNK(st.st_mode);
+        // a link is what it points at (a dangling one is a file that cannot be opened)
+        const struct stat *s = e.link && !fstatat(dirfd(d), de->d_name, &target, 0) ? &target : &st;
+        e.dir = S_ISDIR(s->st_mode);
+        e.hidden = de->d_name[0] == '.';
+        e.size = S_ISREG(s->st_mode) ? (uint64_t)s->st_size : 0;
+        e.mtime = (int64_t)s->st_mtime;
+        if (!cb(&e, ctx)) break;
+    }
+    closedir(d);
+    return PLAT_DIR_OK;
+}
+
+static int volume_add(PlatVolume *out, int cap, int *n, const char *root, const char *label, int kind) {
+    if (*n >= cap) return 0;
+    for (int i = 0; i < *n; i++)
+        if (!strcmp(out[i].root, root)) return 1;
+    struct stat st;
+    if (stat(root, &st) || !S_ISDIR(st.st_mode)) return 1;
+    PlatVolume *v = &out[(*n)++];
+    memset(v, 0, sizeof *v);
+    snprintf(v->root, sizeof v->root, "%s", root);
+    snprintf(v->label, sizeof v->label, "%s", label);
+    v->kind = kind;
+    struct statvfs fs;
+    v->free_bytes = statvfs(root, &fs) ? -1 : (int64_t)fs.f_bavail * (int64_t)fs.f_frsize;
+    return 1;
+}
+
+static int by_name(const void *a, const void *b) { return strcmp((const char *)a, (const char *)b); }
+
+// The folders of a media folder: <media>/<user>/<card> (SteamOS 3.5+ and the desktops) and <media>/<card> (an older
+// SteamOS: /run/media/mmcblk0p1). A folder named as a user of this machine holds cards and is not one.
+static void volume_scan(PlatVolume *out, int cap, int *n, const char *media, int kind, int users) {
+    DIR *d = opendir(media);
+    if (!d) return;
+    char names[64][256];
+    int k = 0;
+    for (struct dirent *de; (de = readdir(d)) && k < 64;) {
+        if (de->d_name[0] == '.') continue;
+        snprintf(names[k++], sizeof names[0], "%s", de->d_name);
+    }
+    closedir(d);
+    qsort(names, (size_t)k, sizeof names[0], by_name);
+    for (int i = 0; i < k; i++) {
+        char path[1024], home[300];
+        snprintf(path, sizeof path, "%s/%s", media, names[i]);
+        snprintf(home, sizeof home, "/home/%s", names[i]);
+        struct stat st;
+        const char *user = getenv("USER");
+        if (users && ((user && !strcmp(user, names[i])) || (!stat(home, &st) && S_ISDIR(st.st_mode)))) volume_scan(out, cap, n, path, kind, 0);
+        else volume_add(out, cap, n, path, names[i], kind);
+    }
+}
+
+int plat_volumes(PlatVolume *out, int cap) {
+    int n = 0;
+    volume_scan(out, cap, &n, "/run/media", PLAT_VOL_REMOVABLE, 1);
+    volume_scan(out, cap, &n, "/media", PLAT_VOL_REMOVABLE, 1);
+    volume_scan(out, cap, &n, "/mnt", PLAT_VOL_MOUNT, 0);
+    volume_add(out, cap, &n, "/", "", PLAT_VOL_ROOT);
+    return n;
+}

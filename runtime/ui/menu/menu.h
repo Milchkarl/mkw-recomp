@@ -79,6 +79,7 @@ int plugins_overlay_gpu(void);
 // ---- what the menu asks of the platform side (gfx_window_sdl.c)
 void gfx_window_apply_settings(void);     // MKW_FULLSCREEN or MKW_WINDOW_SIZE changed: the window follows
 void gfx_window_request_close(void);      // as the window's close button: the process ends
+void gfx_window_request_to_start(void);   // Close game: the game ends the same way and the start screen comes back
 int gfx_window_monitor_size(int *w, int *h);   // pixels of the monitor the window is on; 0 when unknown
 // The present mode the swapchain got, as a MKW_VK_PRESENT value ("fifo" when mailbox is missing); "" before the first
 // swapchain. Any thread.

@@ -186,6 +186,11 @@ static const CfgRow rows[] = {
     S("GB_MATURE", "launcher", "obfuscate", "obfuscate|show", LIVE),   // the GameBanana tab's rated mods: blurred, or shown
                                                      // (a blurred page still names the content ratings)
     S("GAME_DIR", "launcher", "", NULL, RESTART),   // unset: beside the executable; the launcher remembers the selection there
+    // The start screen itself: the classic one (ui/launcher) or the native one (ui/shell; MKW_UI in the environment says the
+    // same and wins), and the native one's look (ui/kit kit_theme.h)
+    S("SHELL", "ui", "classic", "classic|native", RESTART),
+    S("UI_THEME", "ui", "light", NULL, LIVE),   // light, dark or mod:<folder> (ui/shell/host/shell_themes.h)
+    S("UI_CONTRAST", "ui", "normal", "low|normal|high|higher", LIVE),
     // Advanced: scheduling
     S("ASYNC_PREEMPT", "performance", "1", "0|1|2", RESTART),
     S("REPLAY_ASYNC", "performance", "1", "0|1", RESTART),
@@ -266,6 +271,7 @@ static const CfgRow rows[] = {
     KS("LAN_PEERS", "language"),
     KS("PLAYER", "launcher"),
     KS("SHORTCUT_ASKED", "launcher"),
+    KS("NEWUI_ASKED", "launcher"),   // the classic start screen's card that offers the new one, answered (launcher.cpp)
     K("AB"),
     K("APP_POOL"),
     K("ASSUME_FOCUS"),
@@ -294,8 +300,12 @@ static const CfgRow rows[] = {
     K("DUMP_DRAWS_SKIP"),
     K("DUMP_LOG"),
     K("DYN_DIFF"),
+    K("EARLY_READ"),
     K("EXEFS"),
     K("FEEDBACK"),
+    K("FENCE_AHEAD"),
+    K("FENCE_EARLY"),
+    K("FENCE_EARLY_GUARD"),
     K("FG_AB"),
     K("FG_BIAS"),
     K("FG_DUMP"),
@@ -338,6 +348,7 @@ static const CfgRow rows[] = {
     K("LATENCY"),
     K("LOCALE"),
     K("LOGIC_HZ_TT"),
+    K("MEM_AT"),
     K("MENU_TEST"),
     K("MENU_TEST_DIR"),
     K("MENU_TEST_SET"),
@@ -365,6 +376,7 @@ static const CfgRow rows[] = {
     K("PROFILE_HANDLE"),
     K("PROFILE_MAIN"),
     K("PROFILE_RENDER"),
+    K("PUSH_CONST"),
     K("PUSH_STAGE"),
     K("QUEUE_HOLD_MS"),
     K("QUEUE_WAITS"),
@@ -378,6 +390,7 @@ static const CfgRow rows[] = {
     K("REG_QUEUED"),
     K("REPLAY_CHECK"),
     K("REPLAY_PAR"),
+    K("REPLAY_PAR_DRAW_TIMES"),
     K("RESOLVE_CHECK"),
     K("ROMFS"),
     K("ROMFS_MODS"),
@@ -385,6 +398,7 @@ static const CfgRow rows[] = {
     K("RTSTATS"),
     K("RUMBLE"),
     K("SCREEN_RAW"),
+    K("SHADOW"),
     K("SHADOW_AUTO_RUNS"),
     K("SHADOW_DRAWS"),
     K("SHARED_FONTS"),
@@ -399,6 +413,7 @@ static const CfgRow rows[] = {
     K("SPIN"),
     K("SPIN_HANDOFF_US"),
     K("STEAM_X11"),
+    K("SUBMIT_CATCHUP"),
     K("SWKBD_ANSWER"),
     K("SWKBD_TEST"),
     K("TEMPORAL_DEBUG"),

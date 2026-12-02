@@ -146,8 +146,15 @@ const char *ov_language(void) {
     const char *code = cfg_get("MKW_LANG");   // no fixed default: MKW_LOCALE or the Windows user locale decides when unset
     if (code && *code && rebuilt_base(code)) return rebuilt_base(code);
     if (code && *code) {
-        for (size_t i = 0; i < sizeof codes / sizeof *codes; i++)
-            if (!strcmp(code, codes[i])) return codes[i];
+        for (size_t i = 0; i < sizeof codes / sizeof *codes; i++) {
+            if (strcmp(code, codes[i])) continue;
+            // The start screen named the two Chinese languages by region (zh-CN, zh-TW) and the game has no text set
+            // for either: the console hands it the script, so the game's lookup found nothing and showed Japanese,
+            // its own default, instead of Chinese. Old mkw.ini files keep working, read as the script they name.
+            if (!strcmp(code, "zh-CN")) return "zh-Hans";
+            if (!strcmp(code, "zh-TW")) return "zh-Hant";
+            return codes[i];
+        }
         rt_fatal("MKW_LANG '%s' is not a Switch language code", code);
     }
     char sys[85];

@@ -647,6 +647,7 @@ void make_fresh(Tex *e) {
     if (!e->pub.mirrored || e->pub.gpu_owned) return;
     uint64_t size = e->t.L.size;
     if (!e->uploaded) {
+        tex_pf_init_first(e);   // made ahead without its first barrier (MKW_TEX_PREFETCH=create): before the copies
         vk_mem_changed(e->pub.addr, size, 0, &e->wgen);   // resets the write bits before the storage is read
         note_storage(e);
         upload(e);
@@ -678,6 +679,7 @@ void make_fresh_snap(Tex *e) {
     int ch = vk_mem_changed_snap(e->pub.addr, e->t.L.size, e->uploaded ? e->wgen : 0, submit_epoch, &now);
     e->wgen = now;
     if (!e->uploaded) {
+        tex_pf_init_first(e);   // made ahead without its first barrier (MKW_TEX_PREFETCH=create): before the copies
         note_storage(e);
         upload(e);
         return;

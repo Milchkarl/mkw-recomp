@@ -399,6 +399,8 @@ static void drive(int player) {
 
 static void no_op(SDL_Gamepad *g, int player, void *ctx) { (void)g, (void)player, (void)ctx; }
 
+// Also before the start screen's SDL_Quit (launcher.cpp, #1004): after it the thread touches the device no more, so
+// only SDL closes it.
 void wheel_ffb_shutdown(void) {
     // the crash handler may come here from the thread that holds dlock (a crash inside a send): never wait on it
     // then, stop the effects anyway; a wheel left under force is worse than a call racing a dead thread
@@ -436,7 +438,8 @@ static void ffb_main(void *arg) {
         wheel = haptic && input_wheel_locked(find, &player);
         plat_mutex_lock(&dlock);
         if (player >= 0) drive(player);
-        else if (D.h) close_device();   // the wheel went away (unplugged, MKW_WHEEL=0)
+        // the wheel went away (unplugged, MKW_WHEEL=0); once ended, the device is SDL_Quit's to close (#1004)
+        else if (D.h && !ended) close_device();
         plat_mutex_unlock(&dlock);
         if (ended) return;
         uint64_t now = plat_now_ns();

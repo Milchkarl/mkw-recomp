@@ -114,6 +114,8 @@ int plat_append_write(PlatAppend *f, const void *data, size_t n) {
     return WriteFile((HANDLE)f, data, (DWORD)n, &put, &o) && put == n;
 }
 
+void plat_append_close(PlatAppend *f) { CloseHandle((HANDLE)f); }
+
 int plat_file_replace(const char *from, const char *to) {
     wchar_t a[WPATH], b[WPATH];
     if (!widen(from, a, WPATH) || !widen(to, b, WPATH)) return 0;
@@ -195,3 +197,71 @@ int plat_file_list(const char *dir, const char *ext, int (*cb)(const char *name,
     return 1;
 }
 
+
+// ---- the file explorer's listing and volumes
+
+int plat_dir_list(const char *dir, int (*cb)(const PlatDirEntry *e, void *ctx), void *ctx) {
+    wchar_t wd[WPATH], pat[WPATH + 4];
+    if (!widen(dir, wd, WPATH)) return PLAT_DIR_ERROR;
+    size_t n = wcslen(wd);
+    while (n > 0 && (wd[n - 1] == L'\\' || wd[n - 1] == L'/')) wd[--n] = 0;   // "C:\" and "C:" both list the root
+    swprintf(pat, WPATH + 4, L"%ls\\*", wd);
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileExW(pat, FindExInfoBasic, &fd, FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
+    if (h == INVALID_HANDLE_VALUE) {
+        DWORD e = GetLastError();
+        if (e == ERROR_FILE_NOT_FOUND) return PLAT_DIR_OK;   // an empty root has not even "." to find
+        if (e == ERROR_PATH_NOT_FOUND || e == ERROR_INVALID_NAME || e == ERROR_NOT_READY || e == ERROR_BAD_NETPATH) return PLAT_DIR_MISSING;
+        return e == ERROR_ACCESS_DENIED ? PLAT_DIR_DENIED : PLAT_DIR_ERROR;
+    }
+    do {
+        if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+        char name[1024];
+        if (!WideCharToMultiByte(CP_UTF8, 0, fd.cFileName, -1, name, sizeof name, NULL, NULL)) continue;
+        PlatDirEntry e;
+        e.name = name;
+        e.dir = (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        e.link = (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+        e.hidden = (fd.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) != 0 || name[0] == '.';
+        e.size = e.dir ? 0 : ((uint64_t)fd.nFileSizeHigh << 32 | fd.nFileSizeLow);
+        // FILETIME counts 100 ns from 1601
+        uint64_t t = ft64(fd.ftLastWriteTime);
+        e.mtime = t > 116444736000000000ull ? (int64_t)((t - 116444736000000000ull) / 10000000ull) : 0;
+        if (!cb(&e, ctx)) break;
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return PLAT_DIR_OK;
+}
+
+int plat_volumes(PlatVolume *out, int cap) {
+    int n = 0;
+    DWORD drives = GetLogicalDrives();
+    // no "insert a disk" box for an empty card reader or disc drive
+    UINT old_mode = SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
+    for (int i = 0; i < 26 && n < cap; i++) {
+        if (!(drives & (1u << i))) continue;
+        wchar_t root[4] = {(wchar_t)(L'A' + i), L':', L'\\', 0};
+        UINT type = GetDriveTypeW(root);
+        if (type == DRIVE_NO_ROOT_DIR || type == DRIVE_UNKNOWN) continue;
+        PlatVolume *v = &out[n];
+        memset(v, 0, sizeof *v);
+        snprintf(v->root, sizeof v->root, "%c:\\", 'A' + i);
+        v->kind = type == DRIVE_REMOVABLE ? PLAT_VOL_REMOVABLE : type == DRIVE_REMOTE ? PLAT_VOL_NETWORK : PLAT_VOL_FIXED;
+        v->free_bytes = -1;
+        if (type == DRIVE_REMOTE) {   // never asked: a server that is gone answers after seconds
+            n++;
+            continue;
+        }
+        wchar_t label[128];
+        if (!GetVolumeInformationW(root, label, 128, NULL, NULL, NULL, NULL, 0)) {
+            if (type == DRIVE_CDROM || type == DRIVE_REMOVABLE) continue;   // nothing in it
+            label[0] = 0;
+        }
+        WideCharToMultiByte(CP_UTF8, 0, label, -1, v->label, sizeof v->label, NULL, NULL);
+        ULARGE_INTEGER avail;
+        if (GetDiskFreeSpaceExW(root, &avail, NULL, NULL)) v->free_bytes = (int64_t)avail.QuadPart;
+        n++;
+    }
+    SetErrorMode(old_mode);
+    return n;
+}

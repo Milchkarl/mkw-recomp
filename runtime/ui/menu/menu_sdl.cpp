@@ -16,6 +16,7 @@ extern "C" {
 #include "plugin/plugin.h"
 #include "ui/menu/menu.h"
 #include "ui/menu/text_entry.h"
+#include "ui/overlay/overlay.h"   // ui/overlay: the native overlay's own input
 }
 
 static bool takes_input(void) { return menu_is_open() || text_entry_up(); }
@@ -117,6 +118,7 @@ static bool plugin_event(const SDL_Event *e, float d) {
 extern "C" void menu_sdl_event(const SDL_Event *e) {
     float d = (float)gfx_window_sdl_density();
     if (plugin_event(e, d)) return;
+    overlay_sdl_event(e, d);   // ui/overlay: the native overlay sees what the menu gets (it takes nothing away)
     switch (e->type) {
     case SDL_EVENT_KEY_DOWN:
         // Esc with the menu open (opened by F1 too) is not a toggle here: it goes to the menu, which closes itself

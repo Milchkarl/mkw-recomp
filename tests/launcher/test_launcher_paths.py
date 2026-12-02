@@ -53,6 +53,8 @@ def paths_probe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         cut(launcher, "static char g_romfs[", "\n") + "\n",
         cut(launcher, 'extern "C" void launcher_set_romfs(', 'extern "C" void launcher_set_exefs(')
             .replace('extern "C" ', ""),
+        # the native start screen (ui/shell) keeps the same path for its own check; not part of what is tested here
+        "static void shell_set_romfs(const char *p) { (void)p; }\n",
         cut(boot, "static const char *launcher_romfs_arg;", "static int run_launcher("),
         cut(launcher, "static void setup_paths_finished(", 'extern "C" void launcher_gb_install('),
         "static SetupState g_state;\nstatic void start_setup(void) {\n",

@@ -170,8 +170,12 @@ static const char *write_overlay(int lines, uint32_t r3d, float lod) {
     snprintf(man, sizeof man, "%s/manifest.tsv", dir);
     uint64_t mn = 0;
     char *old = (char *)plat_file_read(man, &mn);
-    // written before from this same source and by this same patcher (the tag: 2 players' own lines, 28/11/2026)
-    int fresh = old && strstr(old, ohex) && strstr(old, shex) && strstr(old, PATCHER);
+    // written before from this same source and by this same patcher (the tag: 2 players' own lines, 28/11/2026). The
+    // source is matched on the "# from" line itself: ohex is always in the last column, so with a mod disabled
+    // (shex == ohex) a search anywhere took an overlay built over the mod's copy as fresh (#1009)
+    char from[96 + sizeof PATCHER];
+    int fl = snprintf(from, sizeof from, "# from %s %s\n", shex, PATCHER);
+    int fresh = old && mn > (uint64_t)fl && !memcmp(old, from, (size_t)fl) && strstr(old + fl, ohex);
     free(old);
     if (fresh) {   // the log still names the mode and the overlay used
         free(z);

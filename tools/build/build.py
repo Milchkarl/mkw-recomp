@@ -16,9 +16,11 @@ where it is the only target and ninja comes from PATH or else MSYS2 UCRT64 (C:/m
 Objects go to build/obj-win. The window, input, keyboard and menu are SDL3 on both systems; platform/win32.c replaces
 platform/linux.c.
 
---pgo (profile-guided game code, tools/build/pgo.py): "gen" instruments the generated C (objects in build/obj-pgogen;
-build/mkw writes build/pgo/raw/mkw-<pid>.profraw when it exits), a .profdata file compiles it at -O2 with that profile
-(objects in build/obj-pgo). The runtime stays as it is.
+--pgo (profile-guided game code, tools/build/pgo.py): "gen" instruments the generated C (objects in build/obj-pgogen,
+build/obj-win-pgogen; build/mkw or build/mkw.exe writes build/pgo/raw/mkw-<pid>.profraw when it exits), a .profdata
+file compiles it at -O2 with that profile (objects in build/obj-pgo, build/obj-win-pgo). The runtime stays as it is.
+On Windows "gen" builds build/mkw.exe only (not --dist: the game code DLL's counts are not written at exit); a profile
+also builds --dist, being compile flags alone.
 
 Usage: uv run tools/build/build.py [--target linux|windows] [--gen DIR] [--exefs DIR] [--romfs DIR]
        [--jobs N] [--frame-pointers] [--pgo gen|FILE.profdata] [--dry-run]
@@ -202,36 +204,49 @@ def game_id() -> str:
     return h.hexdigest()[:16]
 
 
-def profile_runtime() -> Path:
-    """clang's profile runtime (libclang_rt.profile.a): MKW_PROFILE_RT, else clang's resource directory, else
-    build/toolchain/compiler-rt/lib (extracted from the distribution's compiler-rt package without installing it)."""
+def profile_runtime(target: "Target") -> Path:
+    """clang's profile runtime: MKW_PROFILE_RT, else for Windows llvm-mingw's libclang_rt.profile-x86_64.a (build/win,
+    windeps.py), else clang's resource directory, else build/toolchain/compiler-rt/lib (extracted from the
+    distribution's compiler-rt package without installing it)."""
     cands = [Path(os.environ["MKW_PROFILE_RT"])] if os.environ.get("MKW_PROFILE_RT") else []
-    rd = subprocess.run(["clang", "-print-resource-dir"], capture_output=True, text=True, check=False).stdout.strip()
-    if rd:
-        # this machine's only: a multilib clang lists lib/i386-pc-linux-gnu first, which lld rejects (26/11/2026)
-        cands += sorted(Path(rd).glob(f"lib/{platform.machine()}*/libclang_rt.profile.a"))
-    cands.append(ROOT / "build/toolchain/compiler-rt/lib/libclang_rt.profile.a")
+    if target is WINDOWS:
+        cands += sorted((WIN / "llvm-mingw/lib/clang").glob("*/lib/windows/libclang_rt.profile-x86_64.a"))
+    else:
+        rd = subprocess.run(["clang", "-print-resource-dir"], capture_output=True, text=True, check=False)
+        rd = rd.stdout.strip()
+        if rd:
+            # this machine's only: a multilib clang lists lib/i386-pc-linux-gnu first, which lld rejects (26/11/2026)
+            cands += sorted(Path(rd).glob(f"lib/{platform.machine()}*/libclang_rt.profile.a"))
+        cands.append(ROOT / "build/toolchain/compiler-rt/lib/libclang_rt.profile.a")
     for c in cands:
         if c.is_file():
             return c
-    sys.exit("--pgo gen: no libclang_rt.profile.a (install compiler-rt, or set MKW_PROFILE_RT to it)")
+    sys.exit("--pgo gen: no clang profile runtime (install compiler-rt, or set MKW_PROFILE_RT to it)")
 
 
-def pgo_flags(pgo: str, target: "Target") -> list[str]:
-    """--pgo: the game code's flags (GEN_FLAGS, in place, so game_id() follows) and the link flags it needs.
-    gen: instrumented (-fprofile-instr-generate), each run writing build/pgo/raw/mkw-<pid>.profraw at exit (plat_exit
-    calls __llvm_profile_write_file: it ends with _exit, which skips the atexit handler that would). The driver puts
-    its own runtime path on the link line, absent without compiler-rt installed, so only the compiles carry the flag
-    and the link names the runtime itself. A profile: -O2 with it (totk-pc-recomp docs/pgo.md: -O2 and a trained
-    profile, 11-12 % a frame there), from a copy named after its digest, so a new profile changes the flags and Ninja
-    rebuilds every chunk (a function whose code changed loses its counts silently: the warnings say so, and are off)."""
-    if target is not LINUX:
-        sys.exit("--pgo: Linux builds only for now")
+def pgo_flags(pgo: str, target: "Target", dist: bool) -> tuple[list[str], list[str]]:
+    """--pgo: the game code's flags (GEN_FLAGS, in place, so game_id() follows), and the link flags and the libraries
+    after the objects it needs. gen: instrumented (-fprofile-instr-generate), each run writing
+    build/pgo/raw/mkw-<pid>.profraw at exit (plat_exit calls __llvm_profile_write_file: it ends with _exit or
+    ExitProcess, which skip the atexit handler that would). The driver puts its own runtime path on the link line,
+    absent without compiler-rt installed, so only the compiles carry the flag and the link names the runtime itself.
+    On Windows the runtime goes after the objects (the PE linker resolves in order) and MKW_PGO_GEN tells plat_exit to
+    call it (COFF has no weak symbol to test); only build/mkw.exe for now: with --dist the game code is mkwgame.dll and
+    its counts would be the DLL's own runtime's, which plat_exit in mkw.exe does not write. A profile: -O2 with it
+    (totk-pc-recomp docs/pgo.md: -O2 and a trained profile, 11-12 % a frame there), from a copy named after its
+    digest, so a new profile changes the flags and Ninja rebuilds every chunk (a function whose code changed loses its
+    counts silently: the warnings say so, and are off)."""
     if pgo == "gen":
+        if target is WINDOWS and dist:
+            sys.exit("--pgo gen: Windows builds build/mkw.exe only for now (no --dist: the game code DLL's counts are "
+                     "not written at exit)")  # fmt: skip
         raw = ROOT / "build/pgo/raw"
         raw.mkdir(parents=True, exist_ok=True)
-        GEN_FLAGS.append(f"-fprofile-instr-generate={raw}/mkw-%p.profraw")
-        return ["-u", "__llvm_profile_runtime", str(profile_runtime())]
+        GEN_FLAGS.append(f"-fprofile-instr-generate={(raw / 'mkw-%p.profraw').as_posix()}")
+        if target is WINDOWS:
+            RT_FLAGS.append("-DMKW_PGO_GEN=1")
+            return ["-Wl,-u,__llvm_profile_runtime"], [str(profile_runtime(target))]
+        return ["-u", "__llvm_profile_runtime", str(profile_runtime(target))], []
     src = Path(pgo)
     if not src.is_file():
         sys.exit(f"--pgo: {src} not found")
@@ -241,9 +256,9 @@ def pgo_flags(pgo: str, target: "Target") -> list[str]:
     if not dst.exists():
         dst.write_bytes(data)
     GEN_FLAGS[0] = "-O2"
-    GEN_FLAGS.extend([f"-fprofile-instr-use={dst}", "-Wno-profile-instr-unprofiled", "-Wno-profile-instr-out-of-date",
-                      "-Wno-backend-plugin"])  # fmt: skip
-    return []
+    GEN_FLAGS.extend([f"-fprofile-instr-use={dst.as_posix()}", "-Wno-profile-instr-unprofiled",
+                      "-Wno-profile-instr-out-of-date", "-Wno-backend-plugin"])  # fmt: skip
+    return [], []
 
 
 def module_glue(gen: Path, exefs: Path, library: bool) -> str:
@@ -311,10 +326,12 @@ RT_EXPORTS = ("rt_dispatch", "rt_sj_owner", "rt_svc", "rt_udf", "rt_ticks", "rt_
 
 def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str], dist: Path | None,
                runtime_only: bool = False, ld_extra: list[str] | None = None,
-               sys_flags: list[str] | None = None) -> str:  # fmt: skip
+               sys_flags: list[str] | None = None, ld_libs: list[str] | None = None) -> str:  # fmt: skip
     """dist: the player's build into that folder, the runtime (mkw, mkw.exe) and the game code apart (mkwgame.so,
     mkwgame.dll); else build/mkw with the game code linked in. runtime_only (with dist): the runtime alone, what a
-    release ships and the CI builds, without the game's generated C."""
+    release ships and the CI builds, without the game's generated C. ld_libs: libraries the link names after the
+    objects (the PE linker resolves in order: clang's profile runtime of --pgo gen on Windows)."""
+    libs = " ".join([*(ld_libs or []), *target.link_libs])
     inc = " ".join(f"-I{d}" for d in sorted({RUNTIME} | {p.parent for p in RUNTIME.rglob("*.h")}))
     gen_inc = f"-I{gen}" if gen else ""  # --runtime-only has no generated C (it wrote -INone)
     gid = f'-DRT_GAME_ID=\\"{game_id()}\\"'
@@ -354,7 +371,7 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
             "  depfile = $out.d\n  deps = gcc\n  description = cc $in"
         ),
         *(
-            windows_host_rules(target)
+            windows_host_rules(target, libs)
             if HOST_WINDOWS
             else [
                 f"rule ar\n  command = rm -f $out && {target.ar} rcs $out $in\n  description = ar $out",
@@ -363,7 +380,7 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
                     "\n  description = link $out"
                 ),
                 (
-                    f"rule link\n  command = {target.cxx} $ldflags -o $out $in {' '.join(target.link_libs)}"
+                    f"rule link\n  command = {target.cxx} $ldflags -o $out $in {libs}"
                     "\n  description = link $out"
                 ),
             ]
@@ -418,7 +435,7 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     return "\n".join(lines) + "\n"
 
 
-def windows_host_rules(target: Target) -> list[str]:
+def windows_host_rules(target: Target, libs: str) -> list[str]:
     """ar, solink and link when Ninja runs on Windows. No shell: "rm -f $out && ..." would hand rm the "&&", the
     archiver and every object as files to delete. The object lists go through response files (the game's archive and
     the link pass the 32 K command-line limit); clang reads a response file the GNU way by default, where a backslash
@@ -433,7 +450,7 @@ def windows_host_rules(target: Target) -> list[str]:
         ),
         (
             f"rule link\n  command = {target.cxx} $ldflags --rsp-quoting=windows -o $out @$out.rsp"
-            f" {' '.join(target.link_libs)}{rsp}\n  description = link $out"
+            f" {libs}{rsp}\n  description = link $out"
         ),
     ]
 
@@ -503,9 +520,10 @@ def main() -> None:
     if args.cpu == "noavx2" and args.arch != "x86_64":
         ap.error("--cpu noavx2 is x86_64 only")
     set_arch(args.arch, args.cpu == "noavx2")
-    pgo_ld = pgo_flags(args.pgo, target) if args.pgo else []
+    pgo_ld, pgo_libs = pgo_flags(args.pgo, target, args.dist) if args.pgo else ([], [])
     if args.pgo and not args.out:  # its own objects: the plain -O1 ones stay for the next plain build
-        args.out = ROOT / ("build/obj-pgogen" if args.pgo == "gen" else "build/obj-pgo")
+        win = "-win" if target is WINDOWS else ""
+        args.out = ROOT / (f"build/obj{win}-pgogen" if args.pgo == "gen" else f"build/obj{win}-pgo")
     if args.sysroot and target is WINDOWS:
         ap.error("--sysroot is for Linux")
     # zstd and xxhash.h of the sysroot sit in its usr/local (tools/build/sysroot.py), whose include clang already reads
@@ -547,8 +565,9 @@ def main() -> None:
     ninja = (
         # the lifted code and its library take the sysroot only for another CPU: an x86-64 release's stay as they were
         ninja_file(
-            target, args.gen, args.out, fp + sys_flags, dist, args.runtime_only, sys_ld, sys_flags if cross else None
-        )
+            target, args.gen, args.out, fp + sys_flags, dist, args.runtime_only, sys_ld, sys_flags if cross else None,
+            pgo_libs,
+        )  # fmt: skip
     )
     (args.out / "build.ninja").write_text(windows_host_ninja(ninja) if HOST_WINDOWS else ninja)
     if target is LINUX and not dist:

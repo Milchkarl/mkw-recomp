@@ -49,6 +49,8 @@ typedef struct Tex {
     VkSparseTail sparse_tail;      // privately backed small mips; zeroed at image initialization, without touching shared tiles
     uint64_t use;                 // MKW_GPU_GUARD: newest submission part that looked it up (vk_guard_note)
     uint8_t pf;                   // made by vk_tex_prefetch.c and not looked up by a draw yet
+    uint8_t pf_init;              // made ahead without its first barrier (MKW_TEX_PREFETCH=create): the first use
+                                  // records it (tex_pf_init_first), so the prefetch thread never takes the upload lock
     VkTexImage dtwin;             // vk_tex_twin.c: its D32_SFLOAT copy for depth-compare sampling (image NULL: none)
     VmaAllocation dtwin_alloc;
 } Tex;
@@ -128,6 +130,7 @@ static inline uint32_t mip(uint32_t v, unsigned lv) { return umax(v >> lv, 1); }
 // sets tex_pf_failed when it cannot
 extern _Thread_local int tex_pf_thread, tex_pf_failed;
 void tex_pf_first_use(Tex *e, uint32_t uploads_before);   // a draw's first lookup of a prefetched entry (counted)
+void tex_pf_init_first(Tex *e);   // under tex_lock, before anything records GPU work on a =create entry: its first barrier
 
 // MKW_TEX_TIMING=1 (diagnosis): where a frame's texture creation and upload time goes, one line per frame past 5 ms
 enum { TT_CREATE, TT_ALPHA, TT_IMAGE, TT_UPLOAD, TT_STAGE, TT_DESW, TT_ASTC, TT_FLUSH, TT_N };

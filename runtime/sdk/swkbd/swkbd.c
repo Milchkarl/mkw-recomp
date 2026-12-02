@@ -7,10 +7,11 @@
 // SetHeaderText, SetGuideText and SetSubText: tools/analisis/bin/q.py imports swkbd); what it asks for is not traced yet.
 //
 // Front end: text_entry_run (swkbd.h), run on the guest thread that called (the call blocks, as on the Switch). The thread gives its virtual core up meanwhile, so the other guest threads keep running; it holds no
-// lock across the wait. The text starts as the game's initial text, else a default name from the catalog (ui_text.c),
-// selected, so a controller can confirm it: A = OK, B = cancel (each after it was seen released); Enter / Esc and the
-// buttons work too. While the window is open, and after it closes until everything is released, the game reads no
-// input (input_block). text_entry_run is the only front-end seam: an overlay (ImGui) can replace it.
+// lock across the wait. The text starts as the game's initial text, else a default name from the catalog (ui_text.c).
+// The entry is drawn by the overlay on the present path (swkbd_sdl.c: the UI kit's number pad or keyboard in the
+// native overlay, the menu's keypad with the classic UI), which a controller, the keys and the mouse work. While it is
+// up, and after it closes until everything is released, the game reads no input (input_block). text_entry_run is the
+// only front-end seam.
 //
 // Environment:
 //   MKW_SWKBD_ANSWER=<text>|<cancel>|<initial>   answer without a window (probes, scripted runs); <initial> keeps the

@@ -214,6 +214,37 @@ int probe_fps(void) {
         }
     }
 
+    // w4p-5800x (29/11/2026, Ryzen 7 5800X + RTX 3060, Windows, 4-player split screen): the race held 30 fps fixed
+    // (game time 1.00x in every 5 s window, p95 36.4 ms), but auto sat at 20 fps for 30-60 s after each heavy track
+    // section: at 20 fps the frame is idle 40 % and the CPU's clock falls, so each 1 s trial of 30 began with
+    // 44-47 ms frames (33-36 ms at a held 30) and failed on their game time before the clock could follow; each
+    // failure doubled the wait toward 60 s. Modelled as #655's clock but following within ~40 frames (0.025:
+    // Windows' balanced plan and core parking ramp slower than the BC-250's governor), 30 ms of work, and a 4 s
+    // section of 45 ms work every 30 s. Between the sections it must come back to 30 fps and stay.
+    {
+        fps_auto_reset(&a);
+        changes = 0;
+        double clk = 1.0, wall = 0;
+        int at2w = 0, between = 0;
+        feed(&a, 28.0, 1.0, 600, &changes);   // 30 fps held first, so trials are allowed
+        changes = 0;
+        for (int f = 0; f < 7200 && wall < 150000.0; f++) {   // 150 s: five 30 s cycles
+            double in_cycle = wall - (int)(wall / 30000.0) * 30000.0;
+            double base = in_cycle < 4000.0 ? 45.0 : 30.0;
+            double cost = base / clk, period = a.iv * 1000.0 / 60, real = cost > period ? cost : period;
+            double u = cost / real, want = u >= 0.85 ? 1.0 : u <= 0.6 ? 0.5 : 0.5 + 0.5 * (u - 0.6) / 0.25;
+            clk += (want - clk) * 0.025;
+            int prev = a.iv;
+            if (fps_auto_step(&a, cost, real, -1) != prev && wall > 30000.0) changes++;
+            wall += real;
+            if (wall > 30000.0 && in_cycle >= 10000.0) between++, at2w += a.iv == 2;   // clear of the section
+        }
+        int pct2w = between ? at2w * 100 / between : 0;
+        printf("     fps: heavy sections on a slow clock ramp: interval 2 in %d %% of the frames between them\n",
+               pct2w);
+        expect("4-player heavy sections (w4p-5800x)", a.iv, 2, changes + (pct2w < 70) * 99, 40);
+    }
+
     // What the trials cost where the faster interval no longer holds (no clock effect): 30 s of 28 ms frames, then 45
     // ms for good. Each trial of 2 is 1 s the machine cannot hold; after 10 s at 3, then 20, 40 and 60: in 2 minutes
     // three of them, under 5 % of the frames at 2.

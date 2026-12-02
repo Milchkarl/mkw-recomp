@@ -287,6 +287,7 @@ static void probe_oe(void) {
         {NULL, "en-US", "en-US"}, {NULL, "be-BY", "en-US"}, {NULL, "xx", "en-US"},     {NULL, "ja-JP", "ja"},
         {NULL, "fr-CA", "fr-CA"}, {NULL, "es-MX", "es-419"}, {NULL, "es_ES", "es"},     {NULL, "zh-Hant-TW", "zh-Hant"},
         {NULL, "zh-CN", "zh-Hans"}, {NULL, "en-GB", "en-GB"}, {NULL, "ru", "ru"},       {"ja", "fr-FR", "ja"},
+        {"zh-CN", "en-US", "zh-Hans"}, {"zh-TW", "en-US", "zh-Hant"},
         {"en-US", NULL, "en-US"}, {NULL, "ca-ES", "es"}, {NULL, "eu", "es"},       {NULL, "pl-PL", "en-US"}, {"ca", NULL, "es"},
         {NULL, "tr-TR", "en-GB"}, {"tr", NULL, "en-GB"}, {NULL, "vi-VN", "en-GB"}, {"vi", NULL, "en-GB"},
         {NULL, "uk-UA", "en-GB"}, {"uk", NULL, "en-GB"}, {NULL, "id-ID", "en-GB"},

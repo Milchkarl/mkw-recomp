@@ -480,7 +480,21 @@ void vk_exec_drew(VkExec *ex) {
 // MKW_TRACE=draw: the replay's time per op (TSC ticks, the call's own handler only), logged with the parts line of
 // MKW_TRACE=perf: where the recording's CPU goes (rt-h2: ~730 ms per s of wall clock in a race). Not part of perf: its
 // clock reads were a third of bind_resources' own samples (rt-x2, perf record).
+// It keeps every submission serial (the op times are the walk's), so it says nothing of what a draw costs on the
+// chunk threads. MKW_REPLAY_PAR_DRAW_TIMES=1 (with MKW_TRACE=draw): the submissions go in chunks as without the
+// trace, and prepare_draw's stage times of the chunk threads get a line of their own (vk_exec_dstat.c); the op times
+// and the first line then cover only what the replay thread records itself (the serial head, the small submissions).
+// With it a four-player race gave 3.3 us a draw serial (MKW_REPLAY_PAR=0), 3.9 on one chunk thread, 4.5 on two, 5.7 on
+// three and 7.0-7.7 on five, every stage growing (#600, Ryzen 7 3700X, 26/11/2026).
 static int op_timing = -1;
+static int par_draw_times(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *e = cfg_get("MKW_REPLAY_PAR_DRAW_TIMES");
+        on = e && atoi(e) > 0;
+    }
+    return on;
+}
 enum { OPX_BEGIN = OP_COUNT_, OPX_SPLIT, OPX_END, OPX_HIT, OPX_CAP, OPX_N };   // the submission's start and end, the
                                                                               // splits, draws MKW_REUSE served, captured
 static uint64_t op_tsc[OPX_N], op_cnt[OPX_N], op_t0, op_ns0;
@@ -508,6 +522,8 @@ void vk_exec_op_timing_log(void) {
                       (unsigned long long)op_cnt[ord[i]]);
     if (span) rt_log("perf: replay ops, share of the wall clock (%.1f%% in all):%s", 100.0 * (double)all / (double)span, buf);
     if (span && vk_exec_draw_timing(buf, sizeof buf, us_per_tick)) rt_log("perf: prepare_draw per draw, us:%s", buf);
+    if (span && vk_exec_draw_timing_chunks(buf, sizeof buf, us_per_tick))
+        rt_log("perf: prepare_draw per draw on the chunk threads, us:%s", buf);
     memset(op_tsc, 0, sizeof op_tsc), memset(op_cnt, 0, sizeof op_cnt);
 }
 
@@ -864,7 +880,8 @@ int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t 
     int spec = n && spec_ceil(n);
     if (n) spec_all++;
     if (spec) spec_skipped++, vk_exec_frame.draws_seen += spec_draws[n];
-    int par = n && !spec ? vk_exec_par(ex, handles, n, op_timing > 0 || pt_on > 0) : spec ? 2 : 0;   // 2: MKW_SPEC_CEIL, not walked
+    int diag = (op_timing > 0 && !par_draw_times()) || pt_on > 0;   // (kept serial)
+    int par = n && !spec ? vk_exec_par(ex, handles, n, diag) : spec ? 2 : 0;   // 2: MKW_SPEC_CEIL, not walked
     if (par == 1) part_start = ex->recorded;   // chunks submitted
     else if (!par)
         for (int i = 0; i < n; i++) walk(ex, nvn_op_first(handles[i]), 0);
@@ -877,6 +894,7 @@ int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t 
     if (n) ex->recorded += vk_mem_mirror_end(ex->cb, fence), vk_usnap_end(fence);   // VRAM mirror bytes the GPU wrote go back to guest memory
     if (sd_t0) sd_e = kern_now_ns() - sd_e;
     if (n && rec_diff_on > 0) rec_diff_end();
+    vk_mem_count_flush();   // MKW_COUNT_LOCAL: what this thread counted of the submission
     views_release(ex);
     ex->cb = VK_NULL_HANDLE;
     if (op_timing > 0) op_tsc[OPX_END] += plat_cycles() - b0, op_cnt[OPX_END]++;

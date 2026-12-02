@@ -232,6 +232,9 @@ int plat_mem_reserve(uint64_t addr, uint64_t n, int watch);
 // n bytes of read-write memory anywhere, zero, backed only as pages are first written (plat_mem_protect may seal them);
 // NULL on failure. Kept until exit.
 void *plat_mem_alloc(size_t n);
+// The same, for large tables of which little is ever touched: on Windows reserved only and committed 64 KiB at a time on
+// first touch (plat_mem_alloc commits the whole size there); on Linux plat_mem_alloc, which is lazy already.
+void *plat_mem_alloc_lazy(size_t n);
 int plat_mem_commit(uint64_t addr, size_t n);             // read-write pages inside a reserved range; 1 on success
 int plat_mem_decommit(uint64_t addr, uint64_t n);          // contents dropped: committed again, the pages read zero
 int plat_mem_protect(uint64_t addr, uint64_t n, int prot); // committed pages only; 1 on success
@@ -288,6 +291,14 @@ extern _Thread_local uint64_t plat_fault_ret;   // the word at the stack top: a 
 // Starts this program again with the same arguments and ends this process with the new one's exit code (Windows), or
 // replaces this process with it (Linux). Environment changes made before the call are passed on.
 _Noreturn void plat_reexec(void);
+// The same, for a caller that goes on after the new process: on Windows it waits for it and returns its exit code; on
+// Linux this process becomes it, as with plat_reexec, and nothing returns.
+int plat_run_again(void);
+// Before plat_reexec in a process that had the game running (Linux): the files it has open besides stdin, stdout and
+// stderr close when the new program replaces it, and the calling thread is on the processors the process started
+// with again (plat_process_affinity), so the start screen inherits no window, lock, socket or processor choice of
+// the game's. Nothing on Windows, where the new program is a process the game's has no part in.
+void plat_exec_fresh(void);
 
 // A crash in this executable's own code (an access violation, an illegal instruction, a division by zero, a stack
 // overflow) goes to fn, which reports it and must end the process. Faults in other modules (drivers) are left to their
@@ -393,6 +404,7 @@ int plat_file_lock(const char *path);
 typedef struct PlatAppend PlatAppend;
 PlatAppend *plat_append_open(const char *path);           // creates or truncates path; NULL on failure
 int plat_append_write(PlatAppend *f, const void *data, size_t n);   // 1 when all n bytes landed
+void plat_append_close(PlatAppend *f);                    // another process may open the file for writing again
 // Calls cb(name, ctx) for each file in dir whose name ends in ext (".in"); name has no directory part. cb returns 0 to
 // stop. Returns 0 when dir cannot be listed.
 int plat_file_list(const char *dir, const char *ext, int (*cb)(const char *name, void *ctx), void *ctx);
@@ -443,6 +455,29 @@ PlatFile *plat_fs_create(const char *path, int *err);     // a new file for writ
 int64_t plat_file_pwrite(PlatFile *f, const void *buf, uint32_t n, uint64_t off);   // bytes written, -1 on error
 int plat_file_set_size(PlatFile *f, uint64_t size);       // PLAT_FS_*
 int plat_file_fsync(PlatFile *f);                         // the file's data to the disk; 1 on success
+// ---- the native UI's file explorer (ui/pages/explorer/explorer_fs.cpp): a folder's entries with what a list shows, and the
+// drives, cards and mounts of the machine.
+typedef struct {
+    const char *name;   // no directory part; valid during the call
+    int dir;            // a folder, or a link to one (it opens)
+    int link;           // a symbolic link, a junction or another reparse point
+    int hidden;         // Windows' hidden or system attribute, or a name that starts with a dot
+    uint64_t size;      // a file's bytes
+    int64_t mtime;      // the last write, seconds since 1970 UTC; 0 when unknown
+} PlatDirEntry;
+enum { PLAT_DIR_OK, PLAT_DIR_MISSING, PLAT_DIR_DENIED, PLAT_DIR_ERROR };
+// cb(entry, ctx) for each entry of dir but "." and ".."; cb returns 0 to stop. PLAT_DIR_*: why dir cannot be listed.
+int plat_dir_list(const char *dir, int (*cb)(const PlatDirEntry *e, void *ctx), void *ctx);
+enum { PLAT_VOL_FIXED, PLAT_VOL_REMOVABLE, PLAT_VOL_NETWORK, PLAT_VOL_MOUNT, PLAT_VOL_ROOT };
+typedef struct {
+    char root[1024];            // "D:\", "/run/media/deck/SD512", "/" (PLAT_PATH_MAX)
+    char label[128];            // the volume's or the card's name; "" when it has none
+    int kind;                   // PLAT_VOL_*
+    int64_t free_bytes;         // -1 when not asked (a network drive) or unknown
+} PlatVolume;
+// The drives (Windows: each letter but an empty card reader or disc drive) or the cards, USB drives and mounts
+// (Linux: /run/media/<user>/*, /run/media/*, /media/<user>/*, /media/*, /mnt/*, then /), at most cap. Their count.
+int plat_volumes(PlatVolume *out, int cap);
 int plat_temp_dir(char *out, size_t cap);                 // the user's temporary directory, no trailing separator
 int plat_exe_path(char *out, size_t cap);                 // path of the running executable; 0 on failure
 uintptr_t plat_exe_base(void);                            // where the executable is loaded
@@ -476,7 +511,12 @@ int plat_stderr_path(char *out, size_t cap);
 
 // ---- desktop: the in-game menu's "Copy system info" and "Open log folder"
 int plat_clipboard_set(const char *utf8);                 // replaces the clipboard's text; 1 on success
-int plat_open_folder(const char *path);                   // shows the folder in the file manager; 1 on success
+// Shows the folder in the system's file manager (Explorer; on Linux the desktop's, through xdg-open, started with an
+// environment without the AppImage's own: its libraries would break the desktop's programs). 1 on success.
+int plat_open_folder(const char *path);
+// Hands an address (http:, https:, steam:; the caller checked what it is made of) to the system's handler for it, the
+// browser as a rule, without waiting for it. 1 when the system took it; whether a window then opened is not known.
+int plat_open_url(const char *url);
 // A desktop shortcut named name that starts exe with dir as its working directory, each system in its own way: a .lnk
 // made by the shell's IShellLink on Windows; a .desktop entry on the XDG desktop folder on Linux, executable and marked
 // trusted so KDE and GNOME start it without asking, with a copy in ~/.local/share/applications for the menu. Writes the

@@ -20,6 +20,7 @@
 #include "mod_settings.h"
 #include "plugin.h"
 #include "players.h"
+#include "ui_ext.h"
 #include "ui_text.h"
 #include "version.h"
 #include "platform/platform.h"
@@ -345,6 +346,22 @@ int plugins_menu_redirect(void) {
     return 0;
 }
 
+// ---- named extensions: "ui" is ui_ext.c's (mkw_ui.h). One entry per plugin slot, as setting_get: the table has no
+// context argument (the extension's own table has one).
+static const void *extension_of(int i, const char *name, uint32_t version) {
+    return ui_ext_api(plugins[i].mod_name, plugins[i].mod_dir, plugins[i].file, name, version);
+}
+#define SLOT(i) static const void *ext##i(const char *n, uint32_t v) { return extension_of(i, n, v); }
+SLOT(0) SLOT(1) SLOT(2) SLOT(3) SLOT(4) SLOT(5) SLOT(6) SLOT(7) SLOT(8) SLOT(9) SLOT(10) SLOT(11) SLOT(12) SLOT(13)
+SLOT(14) SLOT(15) SLOT(16) SLOT(17) SLOT(18) SLOT(19) SLOT(20) SLOT(21) SLOT(22) SLOT(23) SLOT(24) SLOT(25) SLOT(26)
+SLOT(27) SLOT(28) SLOT(29) SLOT(30) SLOT(31)
+#undef SLOT
+#define S(i) ext##i
+static const void *(*const extension_slot[MAX_PLUGINS])(const char *, uint32_t) = {
+    S(0), S(1), S(2), S(3), S(4), S(5), S(6), S(7), S(8), S(9), S(10), S(11), S(12), S(13), S(14), S(15),
+    S(16), S(17), S(18), S(19), S(20), S(21), S(22), S(23), S(24), S(25), S(26), S(27), S(28), S(29), S(30), S(31)};
+#undef S
+
 // gfx/nvn/procs/nvn2.c: images a plugin fills (version 3)
 uint32_t nvn2_native_image_create(int w, int h, void **pixels, int *row_bytes);
 int nvn2_native_image_touch(uint32_t handle);
@@ -431,6 +448,7 @@ static int load_one(const char *name, void *ctx) {
     q->api.setting_get = setting_get_slot[nplugins];
     q->api.setting_set = setting_set_slot[nplugins];
     q->api.menu_redirect = redirect_slot[nplugins];
+    q->api.extension = extension_slot[nplugins];
     redirect[nplugins].open = NULL;   // a slot a declined plugin left
     const char *message = NULL;
     in_init = 1;
@@ -442,16 +460,19 @@ static int load_one(const char *name, void *ctx) {
         char why[300];
         snprintf(why, sizeof why, "%s (code %d)", message && *message ? message : "it declined to start", r);
         plugin_problem(q, why);
+        ui_ext_drop(q->mod_name, q->file);   // what it registered through extension("ui") goes
         return 1;   // its overrides stay: a plugin declines before it installs any
     }
     rt_log("plugin: %s/plugin/%s loaded (API %d)", q->mod_name, name, MKW_PLUGIN_API_VERSION);
     nplugins++;
+    ui_ext_game_init(lib, q->mod_name, q->mod_dir, q->file);   // its mkw_ui_init, when it exports one (mkw_ui.h)
     return 1;
 }
 
 void plugins_load(void) {
     const char *list = cfg_get("MKW_MODS");
     if (!list || !*list) return;
+    ui_ext_game_start(rt_config()->profile);
     // by hand, not strtok: its state is the C library's, which a plugin's init may use too
     for (const char *s = list; *s;) {
         const char *end = strchr(s, ','), *next = end ? end + 1 : s + strlen(s);
@@ -491,4 +512,5 @@ void plugins_exit(void) {
     if (plat_xchg32(&done, 1)) return;   // the window closing and the game's exit may both get here
     if (nexit_cb) rt_log("plugin: game ending: %d exit callback(s)", nexit_cb);
     for (int i = 0; i < nexit_cb; i++) exit_cb[i].cb(exit_cb[i].user);
+    ui_ext_host_end();   // the "ui" extension's on_close callbacks
 }

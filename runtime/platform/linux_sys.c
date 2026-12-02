@@ -167,6 +167,12 @@ int plat_stderr_path(char *out, size_t cap) {
     ssize_t n = readlink("/proc/self/fd/2", out, cap - 1);
     if (n <= 0 || (size_t)n >= cap - 1) return 0;
     out[n] = 0;
+    // A desktop that starts a program by double-click can send its output to the session's log (~/.xsession-errors,
+    // ~/.wayland-errors): that file is not a log the player knows about, so the game keeps writing logs/mkw.log and
+    // "Open log folder" shows logs/ instead of the home folder (#993, an AppImage started from the file manager).
+    const char *base = strrchr(out, '/');
+    base = base ? base + 1 : out;
+    if (!strncmp(base, ".xsession-errors", 16) || !strncmp(base, ".wayland-errors", 15)) return 0;
     return 1;
 }
 
@@ -368,21 +374,83 @@ static void reap_main(void *arg) {
     waitpid((pid_t)(intptr_t)arg, NULL, 0);
 }
 
-// xdg-open picks the desktop's file manager; it runs detached, so a slow answer does not hold up the caller, and a
-// thread of its own reaps it so it does not stay a zombie.
-int plat_open_folder(const char *path) {
-    struct stat st;
-    if (stat(path, &st) || !S_ISDIR(st.st_mode)) return 0;
+// The environment for a desktop program we start (xdg-open, then the file manager or the browser it picks): ours
+// without what the AppImage put in it. Its AppRun puts its lib/ first in LD_LIBRARY_PATH, and the AppImage's runtime
+// sets APPDIR, APPIMAGE, ARGV0 and OWD; a system program would load our libraries (SDL, libvpx...) instead of its own
+// and fail, and an AppImage-aware one would take itself for ours. Our lib/ is the folder beside our executable, or
+// any folder under APPDIR or an AppImage's mount (/tmp/.mount_*). Built into buf (the strings) and envp (cap
+// pointers, NULL-terminated).
+static void desktop_env(char *buf, size_t buf_cap, char **envp, size_t cap) {
+    char exe[PATH_MAX] = "", lib[PATH_MAX + 8] = "";
+    if (plat_exe_path(exe, sizeof exe)) {
+        char *slash = strrchr(exe, '/');
+        if (slash) *slash = 0, snprintf(lib, sizeof lib, "%s/lib", exe);
+    }
+    const char *appdir = getenv("APPDIR");
+    size_t used = 0, k = 0;
+    for (char **e = environ; *e && k + 1 < cap; e++) {
+        if (!strncmp(*e, "APPDIR=", 7) || !strncmp(*e, "APPIMAGE=", 9) || !strncmp(*e, "ARGV0=", 6) || !strncmp(*e, "OWD=", 4)) continue;
+        if (strncmp(*e, "LD_LIBRARY_PATH=", 16)) {
+            envp[k++] = *e;
+            continue;
+        }
+        // LD_LIBRARY_PATH with our folders taken out; gone when nothing is left
+        char *out = buf + used;
+        size_t room = buf_cap - used, n = (size_t)snprintf(out, room, "LD_LIBRARY_PATH=");
+        int kept = 0;
+        for (const char *p = *e + 16; *p;) {
+            const char *end = strchr(p, ':');
+            size_t len = end ? (size_t)(end - p) : strlen(p);
+            int ours = len == 0 || (lib[0] && len == strlen(lib) && !strncmp(p, lib, len)) ||
+                       (appdir && *appdir && len >= strlen(appdir) && !strncmp(p, appdir, strlen(appdir))) ||
+                       (len >= 12 && !strncmp(p, "/tmp/.mount_", 12));
+            if (!ours && n + len + 2 < room) {
+                if (kept++) out[n++] = ':';
+                memcpy(out + n, p, len);
+                n += len;
+                out[n] = 0;
+            }
+            p += len + (end ? 1 : 0);
+        }
+        if (kept && n + 1 < room) {
+            envp[k++] = out;
+            used += n + 1;
+        }
+    }
+    envp[k] = NULL;
+}
+
+// xdg-open (else gio open) runs detached with desktop_env's environment, so a slow answer does not hold up the
+// caller; a thread of its own reaps it so it does not stay a zombie.
+static int desktop_open(const char *what) {
+    static char buf[16384];
+    static char *envp[1024];
+    static PlatMutex lock;   // the buffers are shared: one start at a time
+    plat_mutex_lock(&lock);
+    desktop_env(buf, sizeof buf, envp, sizeof envp / sizeof *envp);
     posix_spawnattr_t a;
     posix_spawnattr_init(&a);
     posix_spawnattr_setflags(&a, POSIX_SPAWN_SETSID);
-    char *argv[] = {"xdg-open", (char *)path, NULL};
+    char *xdg[] = {"xdg-open", (char *)what, NULL}, *gio[] = {"gio", "open", (char *)what, NULL};
     pid_t pid;
-    int e = posix_spawnp(&pid, "xdg-open", NULL, &a, argv, environ);
+    int e = posix_spawnp(&pid, "xdg-open", NULL, &a, xdg, envp);
+    if (e) e = posix_spawnp(&pid, "gio", NULL, &a, gio, envp);
     posix_spawnattr_destroy(&a);
+    plat_mutex_unlock(&lock);
     if (e) return 0;
     plat_thread_spawn(reap_main, (void *)(intptr_t)pid, "reap", 64 << 10);
     return 1;
+}
+
+int plat_open_folder(const char *path) {
+    struct stat st;
+    if (stat(path, &st) || !S_ISDIR(st.st_mode)) return 0;
+    return desktop_open(path);
+}
+
+int plat_open_url(const char *url) {
+    if (strncmp(url, "http://", 7) && strncmp(url, "https://", 8) && strncmp(url, "steam://", 8)) return 0;
+    return desktop_open(url);
 }
 
 // ---- dynamic libraries

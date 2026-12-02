@@ -446,7 +446,7 @@ static void ov_setsockopt(Cpu *c) {
         ret_x(c, 0);
         return;
     }
-    mem_commit_range((uint64_t)(uintptr_t)v, len);   // the kernel reads these buffers (Windows' lazy commit, memory.c)
+    mem_io_read((uint64_t)(uintptr_t)v, len);   // the kernel reads these buffers: committed, no trapped page (memory.c)
     int r = setsockopt(sl.s, hl, ho, v, (socklen_t)len);
     if (r < 0) fail(host_errno());
     ret_x(c, (uint64_t)(int64_t)r);
@@ -508,7 +508,7 @@ static void ov_sendto(Cpu *c) {
         to = &a;
     }
     // ponytail: a datagram send does not wait on a LAN, so MSG_DONTWAIT changes nothing here
-    mem_commit_range(arg_x(c, 1), arg_x(c, 2));
+    mem_io_read(arg_x(c, 1), arg_x(c, 2));   // the kernel reads the datagram (memory.c)
     // A broadcast of the LAN lobby: also, one datagram each, to the PCs of MKW_LAN_PEERS (a virtual LAN such as
     // Tailscale carries no broadcast). Sent: the broadcast's own result may then be a failure, the lobby is reached.
     uint32_t fan[OV_LAN_PEERS_MAX];

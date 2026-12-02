@@ -15,12 +15,41 @@
 // ---------------------------------------------------------------- census
 static volatile int64_t traffic[VK_MCLS_N][VK_MUSE_N];
 
-// Every caller is the replay (vk_exec*, under vk_sync_submit's lock), about ten adds per draw: one writer at a time, so
-// a plain add, not a locked one. An add racing the census's reset may be lost.
+// MKW_COUNT_LOCAL (default 1; 0: as before; "ab"): what every draw counts (this census, the uniform snapshot's hits
+// in vk_usnap.c, the ring of the last programs drawn in vk_exec_dstat.c) is kept by the thread that records and added
+// up when its chunk or its submission ends. The callers were the replay alone, one writer at a time; with
+// MKW_REPLAY_PAR every chunk thread makes these adds, about ten per draw here, to the same few cache lines, which then
+// move between the cores at every draw. Four-player race, 5 chunk threads, MKW_TRACE=draw's stage times on the chunk
+// threads (MKW_REPLAY_PAR_DRAW_TIMES): 7.06 -> 6.89 us a draw, uniform blocks 0.77 -> 0.57, pipeline bind and state
+// 0.92 -> 0.83 (#600, Ryzen 7 3700X, cl-s4-0 and cl-s4-1, 26/11/2026).
+int vk_count_local(void) {
+    static int m = -1;
+    if (m < 0) m = rt_knob("COUNT_LOCAL", "1");
+    return RT_KNOB_ON(m);
+}
+
+static _Thread_local int64_t traffic_t[VK_MCLS_N][VK_MUSE_N];
+static _Thread_local int traffic_any;
+
+// About ten adds per draw. Without MKW_COUNT_LOCAL: a plain add, not a locked one (an add racing another thread's or
+// the census's reset may be lost).
 void vk_mem_count(int cls, int use, uint64_t bytes) {
-    if ((unsigned)cls < VK_MCLS_N && (unsigned)use < VK_MUSE_N)
-        __atomic_store_n(&traffic[cls][use], __atomic_load_n(&traffic[cls][use], __ATOMIC_RELAXED) + (int64_t)bytes,
-                         __ATOMIC_RELAXED);
+    if ((unsigned)cls >= VK_MCLS_N || (unsigned)use >= VK_MUSE_N) return;
+    if (vk_count_local()) {
+        traffic_t[cls][use] += (int64_t)bytes, traffic_any = 1;
+        return;
+    }
+    __atomic_store_n(&traffic[cls][use], __atomic_load_n(&traffic[cls][use], __ATOMIC_RELAXED) + (int64_t)bytes,
+                     __ATOMIC_RELAXED);
+}
+
+// This thread's counts into the census: a recording thread, when its chunk or its submission ends.
+void vk_mem_count_flush(void) {
+    if (!traffic_any) return;
+    traffic_any = 0;
+    for (int c = 0; c < VK_MCLS_N; c++)
+        for (int u = 0; u < VK_MUSE_N; u++)
+            if (traffic_t[c][u]) plat_add64(&traffic[c][u], traffic_t[c][u]), traffic_t[c][u] = 0;
 }
 
 void flag_names(uint32_t f, char *buf, size_t n) {

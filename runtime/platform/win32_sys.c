@@ -24,9 +24,19 @@
 
 // ---- process
 
+// A game code build with --pgo gen (tools/build/build.py) carries clang's profile runtime, whose counts are written
+// here: ExitProcess runs no atexit handler that would. COFF has no weak undefined symbol to test for, as linux_sys.c
+// does, so build.py defines MKW_PGO_GEN for that build alone.
+#ifdef MKW_PGO_GEN
+extern int __llvm_profile_write_file(void);
+#endif
+
 void plat_exit(int code) {
     renhdrum_shutdown();   // RenHDrum's worker and the DualSense's haptics stream must stop before ExitProcess (no atexit runs)
     wheel_ffb_shutdown();  // and a racing wheel's forces: a wheel left under force pulls on after the game (wheel_ffb.c)
+#ifdef MKW_PGO_GEN
+    __llvm_profile_write_file();
+#endif
     fflush(stdout);
     fflush(stderr);
     ExitProcess((UINT)code);
@@ -635,6 +645,17 @@ int plat_open_folder(const char *path) {
     if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_DIRECTORY)) return free(w), 0;
     // the shell can take a while to answer: not on the caller's thread (the present path)
     HANDLE t = CreateThread(NULL, 0, open_folder_main, w, 0, NULL);
+    if (!t) return free(w), 0;
+    CloseHandle(t);
+    return 1;
+}
+
+int plat_open_url(const char *url) {
+    if (strncmp(url, "http://", 7) && strncmp(url, "https://", 8) && strncmp(url, "steam://", 8)) return 0;
+    int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, url, -1, NULL, 0);
+    wchar_t *w = n > 0 ? malloc((size_t)n * sizeof *w) : NULL;
+    if (!w || !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, url, -1, w, n)) return free(w), 0;
+    HANDLE t = CreateThread(NULL, 0, open_folder_main, w, 0, NULL);   // the same "open", and as slow to answer
     if (!t) return free(w), 0;
     CloseHandle(t);
     return 1;

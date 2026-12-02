@@ -22,7 +22,8 @@ Usage: gamebanana.py --cache DIR browse [--page N] [--sort downloads|new|likes]
                            wide, and the original size for the enlarged view
     image URL PATH         from images: a picture now in the local cache
     progress <done> <size> while downloading
-    done <path>            the downloaded file
+    done <path>            the downloaded file; beside it <file>.gamebanana.json, what GameBanana says of the mod,
+                           and <file>.gamebanana.<ext>, its first picture (keep_meta: import.py takes them)
     error <code> <detail>  codes: net, notfound, unsafe, md5, usage
   Exit 0 done, 1 failed.
 """
@@ -173,8 +174,9 @@ def get_json(cache: Path, path: str, query: dict | None = None) -> dict:
 
 
 def plain(text: str | None, cap: int = 0) -> str:
-    """HTML to one paragraph of plain text (the launcher draws no HTML)."""
-    t = re.sub(r"<br\s*/?>|</p>|</li>|</h\d>", "\n", text or "", flags=re.I)
+    """HTML to plain text (the launcher draws no HTML): a line a paragraph, a list's items after "• "."""
+    t = re.sub(r"<li[^>]*>", "\n• ", text or "", flags=re.I)
+    t = re.sub(r"<br\s*/?>|</p>|</li>|</h\d>|</[uo]l>", "\n", t, flags=re.I)
     t = html.unescape(re.sub(r"<[^>]+>", "", t))
     t = re.sub(r"[ \t]+", " ", re.sub(r"\n\s*\n+", "\n", t)).strip()
     return t[:cap].rstrip() + "…" if cap and len(t) > cap else t
@@ -217,10 +219,37 @@ def info(cache: Path, mod_id: int) -> dict:
     shots = [(f"{i['_sBaseUrl']}/{i.get('_sFile530') or i['_sFile']}", f"{i['_sBaseUrl']}/{i['_sFile']}")
              for i in ((p.get("_aPreviewMedia") or {}).get("_aImages") or [])[:6]]
     ratings = ", ".join((p.get("_aContentRatings") or {}).values())
+    category = (p.get("_aCategory") or p.get("_aRootCategory") or {}).get("_sName", "")
     return {"id": mod_id, "name": p.get("_sName", ""), "images": shots, "author": (p.get("_aSubmitter") or {}).get("_sName", ""),
-            "text": plain(p.get("_sText"), 1500), "license": license_text(p.get("_sLicense")),
+            "text": plain(p.get("_sText"), 1500), "text_long": plain(p.get("_sText"), 4000), "license": license_text(p.get("_sLicense")),
             "url": p.get("_sProfileUrl", f"https://gamebanana.com/mods/{mod_id}"), "version": p.get("_sVersion", ""),
-            "vis": p.get("_sInitialVisibility", "show") or "show", "ratings": ratings, "files": files}
+            "vis": p.get("_sInitialVisibility", "show") or "show", "ratings": ratings, "files": files,
+            "category": category, "likes": p.get("_nLikeCount"), "downloads": p.get("_nDownloadCount"),
+            "views": p.get("_nViewCount"), "date_added": p.get("_tsDateAdded"), "date_updated": p.get("_tsDateUpdated")}
+
+
+def keep_meta(cache: Path, m: dict, f: dict, out: Path) -> None:
+    """What GameBanana says of the mod, beside the file downloaded (<file>.gamebanana.json) with its first picture
+    (<file>.gamebanana.<ext>): import.py copies them into the mod's folder (.gamebanana/), and the Mods page shows
+    them. Missing parts are left out; a picture that does not come is no picture."""
+    meta = {"source": "gamebanana", "id": m["id"], "name": m["name"], "author": m["author"], "version": m["version"],
+            "category": m.get("category", ""), "license": m["license"], "url": m["url"], "text": m.get("text_long", m["text"]),
+            "file_id": f["id"], "file_name": f["name"], "file_size": f["size"], "downloaded": int(time.time())}
+    for key in ("likes", "downloads", "views", "date_added", "date_updated"):
+        if isinstance(m.get(key), int):
+            meta[key] = m[key]
+    side = out.with_name(out.name + ".gamebanana.json")
+    for old in out.parent.glob(glob_escape(out.name) + ".gamebanana.*"):
+        old.unlink(missing_ok=True)   # an earlier download's picture
+    if m["images"] and (pic := fetch_image(cache, m["images"][0][0])):
+        thumb = out.with_name(out.name + ".gamebanana" + pic.suffix.lower())
+        thumb.write_bytes(pic.read_bytes())
+        meta["thumb"] = thumb.name
+    side.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def glob_escape(name: str) -> str:
+    return re.sub(r"([\[\]*?])", r"[\1]", name)
 
 
 def download(cache: Path, mod_id: int, file_id: int, dest: Path) -> int:
@@ -259,32 +288,43 @@ def download(cache: Path, mod_id: int, file_id: int, dest: Path) -> int:
         say("error", "md5", f"{md5.hexdigest()} against {f['md5']}")
         return 1
     part.replace(out)
+    try:
+        keep_meta(cache, m, f, out)
+    except OSError:
+        pass   # the mod still installs, without its details
     say("progress", done, f["size"])
     say("done", out)
     return 0
 
 
-def images(cache: Path, urls: list[str]) -> int:
-    """Each picture into cache/img once (named by its URL's hash), only from GameBanana's image host."""
+def fetch_image(cache: Path, url: str) -> Path | None:
+    """A picture into cache/img once (named by its URL's hash), only from GameBanana's image host; None when it does
+    not come."""
+    if urllib.parse.urlparse(url).hostname != "images.gamebanana.com":
+        return None
     out = cache / "img"
     out.mkdir(exist_ok=True)
+    path = out / (hashlib.sha256(url.encode()).hexdigest()[:24] + os.path.splitext(urllib.parse.urlparse(url).path)[1])
+    if not path.is_file():
+        throttle(cache)
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                data = r.read(4 << 20)   # a preview is tens of KB; 4 MB at most
+            with tempfile.NamedTemporaryFile(dir=out, delete_on_close=False) as tmp:
+                tmp.close()
+                Path(tmp.name).write_bytes(data)
+                Path(tmp.name).replace(path)
+        except OSError:
+            return None
+    return path
+
+
+def images(cache: Path, urls: list[str]) -> int:
+    """Each picture into cache/img; a picture that does not come is just not shown."""
     for url in urls:
-        if urllib.parse.urlparse(url).hostname != "images.gamebanana.com":
-            continue
-        path = out / (hashlib.sha256(url.encode()).hexdigest()[:24] + os.path.splitext(urllib.parse.urlparse(url).path)[1])
-        if not path.is_file():
-            throttle(cache)
-            try:
-                req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-                with urllib.request.urlopen(req, timeout=20) as r:
-                    data = r.read(4 << 20)   # a preview is tens of KB; 4 MB at most
-                with tempfile.NamedTemporaryFile(dir=out, delete_on_close=False) as tmp:
-                    tmp.close()
-                    Path(tmp.name).write_bytes(data)
-                    Path(tmp.name).replace(path)
-            except OSError:
-                continue   # a picture that does not come is just not shown
-        say("image", url, path)
+        if path := fetch_image(cache, url):
+            say("image", url, path)
     return 0
 
 

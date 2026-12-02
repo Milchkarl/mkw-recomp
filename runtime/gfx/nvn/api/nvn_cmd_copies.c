@@ -24,7 +24,8 @@
 // adding control memory again releases the copies recorded there without walking every live copy. 4 KiB pages cost
 // about 500 lookups per AddControlMemory under the exclusive lock (1.4.3 field: 53 calls a frame, 2 MiB ranges, 3.7
 // copies per page), and the recording threads waited on it.
-typedef struct { uint64_t magic, bytes, made_at, used_at, deferred; } copy_prefix;   // deferred: 0 unknown, 1 none, 2 some
+// deferred: 0 unknown, 1 none, 2 some; cap: the block's room behind the prefix when block_get keeps such blocks (else 0)
+typedef struct { uint64_t magic, bytes, made_at, used_at, deferred, cap; } copy_prefix;
 _Static_assert(sizeof(copy_prefix) % 8 == 0, "records stay 8-byte aligned");
 typedef struct { uintptr_t lo, hi; uint8_t *copy; } cmd_copy;
 typedef struct { cmd_copy *v; uint32_t n, cap; } copy_bucket;
@@ -37,6 +38,63 @@ static nvn_hmap copy_pages = {.klen = 8};   // page -> copy_bucket
 static nvn_hmap cmd_pages = {.klen = 8};
 static nvn_hmap copy_live = {.klen = 8};    // handle -> copy_prefix of a live copy
 static uint64_t ncopies, copy_bytes, copies_made, nsubmits;
+// MKW_COPY_CACHE (default 1; 0: as before; "ab"): the blocks of copies, clones and streams of BLOCK_MIN bytes or more
+// are kept when they are freed and given to the next one that fits (a block up to half as large again), instead of
+// going back to the allocator. A four-player race frame ends ~76 recordings, the largest 7.3 MiB, and its queue order
+// makes a stream that size: Windows' heap gives a block that large pages of its own, paid one page fault each at the
+// first write (on the game's threads, in EndRecording and the submit) and unmapped again at the free. Bounded: at most
+// BLOCK_N blocks and BLOCK_BYTES in all, the oldest going first, so a size no longer asked for does not stay.
+// Page faults of the process in a four-player Grand Prix, Windows 11, Ryzen 7 3700X: 136,000 -> 61,000 a second
+// (6,000 -> 2,650 a frame; pf5-t5-nocache, pf5-t5-cache, 26/11/2026). #933 keeps large blocks too, by power-of-two
+// class and for the recording buffers as well; this one is the copies alone, with a cap.
+#define BLOCK_MIN (256u << 10)
+#define BLOCK_N 24
+#define BLOCK_BYTES (64ull << 20)
+static PlatMutex block_lock = PLAT_MUTEX_INIT;
+static copy_prefix *blocks[BLOCK_N];   // block_lock: the kept ones, oldest first
+static int nblocks, block_mode = -1;
+static uint64_t block_bytes, block_hits, block_made;   // block_lock: kept now; taken from the kept ones, made anew
+
+static copy_prefix *block_get(size_t n) {   // a block with room for n bytes behind its prefix; NULL: no memory
+    if (block_mode < 0) block_mode = rt_knob("COPY_CACHE", "1");
+    if (n < BLOCK_MIN || !RT_KNOB_ON(block_mode)) {
+        copy_prefix *pf = malloc(sizeof *pf + n);
+        if (pf) pf->cap = 0;
+        return pf;
+    }
+    copy_prefix *pf = NULL;
+    plat_mutex_lock(&block_lock);
+    int at = -1;
+    for (int i = 0; i < nblocks; i++)
+        if (blocks[i]->cap >= n && blocks[i]->cap <= n + n / 2 && (at < 0 || blocks[i]->cap < blocks[at]->cap)) at = i;
+    if (at >= 0) {
+        pf = blocks[at], block_bytes -= pf->cap, block_hits++;
+        memmove(blocks + at, blocks + at + 1, sizeof *blocks * (size_t)(--nblocks - at));
+    } else {
+        block_made++;
+    }
+    plat_mutex_unlock(&block_lock);
+    if (pf) return pf;
+    size_t cap = (n + n / 8 + 0xffff) & ~(size_t)0xffff;   // some room: a frame's recordings differ a little in size
+    if ((pf = malloc(sizeof *pf + cap))) pf->cap = cap;
+    return pf;
+}
+
+static void block_put(copy_prefix *pf) {
+    copy_prefix *old = NULL;
+    if (pf->cap >= BLOCK_MIN && block_mode > 0) {   // ("ab": kept in the A blocks too, where none is taken)
+        plat_mutex_lock(&block_lock);
+        if (nblocks == BLOCK_N || (nblocks && block_bytes + pf->cap > BLOCK_BYTES)) {
+            old = blocks[0], block_bytes -= old->cap;
+            memmove(blocks, blocks + 1, sizeof *blocks * (size_t)--nblocks);
+        }
+        if (block_bytes + pf->cap <= BLOCK_BYTES) blocks[nblocks++] = pf, block_bytes += pf->cap, pf = NULL;
+        plat_mutex_unlock(&block_lock);
+    }
+    free(old);
+    free(pf);
+}
+
 // Asynchronous replay: copies released by the game, and per-submission clones, that a queued submission still reads.
 // Freed once gfx_replayed_submits() reaches their used_at. Empty with synchronous replay.
 static copy_prefix **zombies;
@@ -80,7 +138,7 @@ static void copy_free(copy_prefix *pf, uint64_t replayed, int who) {   // copy_l
         if (on) rt_log("nvn: freed command copies are zeroed and kept for a while (MKW_COPY_CHECK)");
     }
     if (!on) {
-        free(pf);
+        block_put(pf);
         return;
     }
     uint32_t i = chk_n++ % CHK_RING;
@@ -139,12 +197,17 @@ size_t nvn_cmd_census(char *out, size_t cap) {
     for (uint32_t i = 0; i < nzombies; i++) zb += zombies[i]->bytes;
     plat_mutex_unlock_shared(&copy_lock);
     uint64_t np = cmd_pin_count();
+    plat_mutex_lock(&block_lock);
+    uint64_t kn = (uint64_t)nblocks, kb = block_bytes, kh = block_hits, km = block_made;
+    plat_mutex_unlock(&block_lock);
     int k = snprintf(out, cap, "recording copies %llu live %.1f MiB (%llu made), released and still read %llu %.1f MiB, "
-                     "clones made %llu, texture pins %llu (%.1f MiB), made with no memory to release them by %llu %.1f MiB",
+                     "clones made %llu, texture pins %llu (%.1f MiB), made with no memory to release them by %llu %.1f MiB, "
+                     "large blocks kept for reuse %llu %.1f MiB (%llu reused, %llu made; MKW_COPY_CACHE)",
                      (unsigned long long)n, b / 1048576.0,
                      (unsigned long long)made, (unsigned long long)nz, zb / 1048576.0,
                      (unsigned long long)__atomic_load_n(&n_clones, __ATOMIC_RELAXED), (unsigned long long)np,
-                     np * sizeof(tex_t) / 1048576.0, (unsigned long long)nn, nb / 1048576.0);
+                     np * sizeof(tex_t) / 1048576.0, (unsigned long long)nn, nb / 1048576.0, (unsigned long long)kn,
+                     kb / 1048576.0, (unsigned long long)kh, (unsigned long long)km);
     return k > 0 ? (size_t)k : 0;
 }
 
@@ -176,7 +239,7 @@ uint64_t cmd_copy_touch(uint64_t handle, uint64_t now, const char *what) {
 // into one host block of its exact size. One allocation and one copy: growing the copy record by record cost the
 // game's main thread about 1 ms a frame in reallocations and small copies (1.4.3, field).
 uint8_t *cmd_copy_flatten(const uint8_t *p, size_t n) {
-    uint8_t *out = malloc(sizeof(copy_prefix) + n);
+    uint8_t *out = (uint8_t *)block_get(n);
     if (!out) rt_fatal("nvn: command copy allocation");
     memcpy(out + sizeof(copy_prefix), p, n);
     for (size_t at = 0;;) {   // the records stay checked: a corrupt one stops here, not in the replay
@@ -191,7 +254,8 @@ uint8_t *cmd_copy_flatten(const uint8_t *p, size_t n) {
             break;
         }
     }
-    *(copy_prefix *)out = (copy_prefix){COPY_MAGIC, n, 0, 0};
+    uint64_t cap = ((copy_prefix *)out)->cap;
+    *(copy_prefix *)out = (copy_prefix){COPY_MAGIC, n, 0, 0, 0, cap};
     return out + sizeof(copy_prefix);
 }
 
@@ -279,9 +343,11 @@ void cmd_copies_claim_async(const uint64_t *handles, uint64_t *out, int n, uint6
         out[i] = handles[i];
         if (pf->used_at > replayed && pf->used_at != now && pf->deferred != 1) {
             size_t sz = sizeof *pf + pf->bytes;
-            copy_prefix *cl = malloc(sz);
+            copy_prefix *cl = block_get((size_t)pf->bytes);
             if (!cl) rt_fatal("nvn: out of memory (recording clone, %zu bytes)", sz);
+            uint64_t cap = cl->cap;
             memcpy(cl, pf, sz);
+            cl->cap = cap;
             cl->magic = 0;   // not a live handle: the game never sees it
             cl->used_at = now;
             zombie_add(cl);
@@ -303,7 +369,7 @@ void cmd_copy_set_deferred(uint64_t handle, int some) { ((copy_prefix *)(uintptr
 // A recording made of ops [ops, ops + n) (no OP_BEGIN or OP_END among them) for the replay alone (nvn_qorder.c's
 // streams): freed once the replay reached the newest submission, as the clones are.
 uint8_t *nvn_stream_alloc(size_t n) {   // where the n bytes of ops go (nvn_stream_commit makes the recording)
-    copy_prefix *pf = malloc(sizeof *pf + n + 16);
+    copy_prefix *pf = block_get(n + 16);
     if (!pf) rt_fatal("nvn: out of memory (queue order stream, %zu bytes)", n);
     return (uint8_t *)(pf + 1) + 8;
 }
@@ -315,7 +381,7 @@ uint64_t nvn_stream_commit(uint8_t *ops, size_t n) {
     memcpy(p, &b, sizeof b);
     memcpy(ops + n, &e, sizeof e);
     plat_mutex_lock(&copy_lock);
-    *pf = (copy_prefix){0, n + 16, nsubmits, nsubmits, 1};
+    *pf = (copy_prefix){0, n + 16, nsubmits, nsubmits, 1, pf->cap};
     zombie_add(pf);
     plat_mutex_unlock(&copy_lock);
     return (uintptr_t)p;

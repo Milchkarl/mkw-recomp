@@ -261,6 +261,8 @@ enum { VK_MCLS_NONE, VK_MCLS_HOST_NOACC, VK_MCLS_HOST_UNC, VK_MCLS_HOST_CACHED, 
 enum { VK_MUSE_VB, VK_MUSE_IB, VK_MUSE_UBO, VK_MUSE_SSBO, VK_MUSE_IND, VK_MUSE_COPY_SRC, VK_MUSE_GPU_WRITE,
        VK_MUSE_CPU_READ, VK_MUSE_N };
 void vk_mem_count(int cls, int use, uint64_t bytes);
+int vk_count_local(void);         // MKW_COUNT_LOCAL: per-draw statistics kept per recording thread (vk_mem_log.c)
+void vk_mem_count_flush(void);    // this thread's counts into the census (the end of its chunk or submission)
 // Dirty census (MKW_DIRTY_CENSUS=1 with MKW_TRACE=perf, vk_memory.c): the replay notes each imported pool it binds as a
 // vertex, index, uniform, storage or indirect buffer; at the start of every submit the pages the CPU wrote in such
 // pools since the previous submit are counted from the shared page generations and logged as `mem: dirty` every 60

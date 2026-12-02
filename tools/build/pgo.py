@@ -36,6 +36,10 @@ import versions  # noqa: E402
 
 def profdata() -> str:
     tool = os.environ.get("MKW_LLVM_PROFDATA") or shutil.which("llvm-profdata")
+    # Windows: llvm-mingw's (windeps.py), of the compiler's version
+    win = ROOT / "build/win/llvm-mingw/bin/llvm-profdata.exe"
+    if not tool and win.is_file():
+        tool = str(win)
     if not tool:
         sys.exit("llvm-profdata not found (the distribution's llvm package; MKW_LLVM_PROFDATA to name it)")
     return tool

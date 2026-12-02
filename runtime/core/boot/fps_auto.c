@@ -40,6 +40,11 @@
 #define TRIAL_FIRST_S 10
 #define TRIAL_MAX_S 60
 #define TRIAL_S 1.0   // the clock follows the load within tens of ms; the verdict is on its last 8 frames
+// The trial's first frames pay for the slower interval's idle, not for the tried one: at 20 fps the frame is idle
+// 40 % and the CPU's clock falls, so a trial of 30 begins with frames the ramp makes slow (w4p-5800x, fps_probe.c:
+// 44-47 ms where a held 30 runs 33-36 ms, Windows' balanced plan following the load slower than #655's governor).
+// Their game time is dropped when the grace ends; the loss that fails the trial counts from there.
+#define TRIAL_GRACE_S 0.5
 // Game time. A faster interval is kept while the game runs at full speed: fa886-169-60-1 (26/11/2026, Windows, 16:9
 // at MKW_FPS=60, a 4-race Grand Prix with MKW_FRAME_TRACE) went up on bursts of 18-25 ms frames that the pacer catches
 // up (nvn_api_obj.c pace(): a frame late by under a period keeps its slot chain), so auto would have run at 30 for 30 %
@@ -50,9 +55,9 @@
 // with frame generation off the game picks 1 or 2 itself, game.c auto_want, and its own choice's loss is no reason
 // for 20 fps). One frame's part is at most LOSS_FRAME_MS: a single hitch (a shader built, a 1 s freeze, which kept
 // the sum past the threshold for 6 s) does not open it alone, two do. A trial (below) holds only if it loses no game
-// time either and ends at once when it does: a failed one costs about LOSS_FRAME_MS, not a second of frames that do
-// not fit (45 ms frames at 2: 350 ms). median_up (game.c, MKW_FPS_AUTO_LOSS=0 or its A blocks) moves up on the
-// median alone, as before, for an A/B inside one run.
+// time from TRIAL_GRACE_S on and ends at once when it does: a failed one costs the grace and about LOSS_FRAME_MS,
+// not a second of frames that do not fit (45 ms frames at 2: ~550 ms). median_up (game.c, MKW_FPS_AUTO_LOSS=0 or its
+// A blocks) moves up on the median alone, as before, for an A/B inside one run.
 #define LOSS_TAU_S 2.0
 #define LOSS_SHARE 0.02
 #define LOSS_FRAME_MS 30.0
@@ -136,7 +141,10 @@ static int trial_step(FpsAuto *a, double v) {
     int slow = 2 * rate(a) / 60;   // 30 fps in ticks: trials only below it
     if (a->since >= frames_of(a, HELD_S, a->iv) && a->iv < 32) a->held |= 1u << a->iv;
     if (a->trial) {
-        int lost = losing_in(a, a->lost, TRIAL_S);   // past what the whole trial may lose: it failed, at once
+        unsigned post = frames_of(a, TRIAL_S - TRIAL_GRACE_S, a->iv);   // the frames after the ramp's grace
+        if (a->trial == post) moved(a);   // the grace ends: the ramp's game time is not the trial's
+        // past what the trial may lose from the grace on: it failed, at once
+        int lost = a->trial <= post && losing_in(a, a->lost, TRIAL_S - TRIAL_GRACE_S);
         if (--a->trial && !lost) return 1;
         if (!lost && a->trial == 0 && fitting(a, v, UP_MARGIN) <= a->iv) {
             a->trial_ok = 1;   // it holds, unless an up undoes it within HOLD_MIN_S (fps_auto_step)

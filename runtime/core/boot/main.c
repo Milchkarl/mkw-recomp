@@ -45,8 +45,10 @@
 #include "host.h"
 #include "players.h"
 #include "platform/platform.h"
+#include "plugin/ui_ext.h"
 #include "sha256.h"
 #include "ui/launcher/launcher.h"
+#include "ui/shell/host/shell.h"
 
 #define MAX_MODULES 16
 
@@ -55,7 +57,9 @@ unsigned rt_trace;
 
 // Log file. A game run whose stderr is not a file already (started from Explorer, a shortcut or a console) also
 // writes its log to logs\mkw.log in the selected game folder, so a player has one to attach to a report; run_game.py and
-// `2> file` keep their own file. Each start moves the earlier logs to mkw.1.log .. mkw.4.log. A file stops at 64 MiB
+// `2> file` keep their own file. RecompLauncher sends stderr to its own game-output file, but its manifest and the
+// wiki point players at logs/mkw.log, so with RECOMPLAUNCHER=1 the file is written too (#971, #993: "mkw.log not
+// exist" on Linux). Each start moves the earlier logs to mkw.1.log .. mkw.4.log. A file stops at 64 MiB
 // (MKW_TRACE can write that much). Lines from before log_open wait in a static buffer: mem_init runs first so that
 // nothing else lands in the guest address space, and an earlier open would put the CRT's heap there.
 #define LOG_KEEP 5
@@ -130,7 +134,9 @@ static const char *log_name_own(void) {
 static void log_open(int game, const char *own) {
     char dir[PLAT_PATH_MAX * 3], from[PLAT_PATH_MAX * 3 + 16], to[PLAT_PATH_MAX * 3 + 16];
     char *cut = NULL;
-    if (game && !plat_stderr_path(dir, sizeof dir) && *cfg_game_dir()) {
+    const char *rl = getenv("RECOMPLAUNCHER");
+    int own_file = rl && !strcmp(rl, "1");   // RecompLauncher's game-output file is not the player's mkw.log
+    if (game && (own_file || !plat_stderr_path(dir, sizeof dir)) && *cfg_game_dir()) {
         snprintf(dir, sizeof dir, "%s", cfg_game_dir());
         cut = dir + strlen(dir);
     }
@@ -172,6 +178,15 @@ static void log_open(int game, const char *own) {
         rt_log("host: hardware stack protection %s for this process (flags 0x%x: strict %u, context IP check %u)",
                ssf & 1 ? "ON" : "off", ssf, (ssf >> 4) & 1, (ssf >> 2) & 1);
     else if (ss > 0) rt_log("host: hardware stack protection unknown (GetProcessMitigationPolicy error %d)", ss);
+}
+
+// The log file is given up: what this process still logs goes to stderr only. For the start screen's process once it
+// only waits for the processes it starts (play, below), so that the next start screen can open logs/launcher.log
+// (Windows refuses a second writer). The mods' threads have stopped by then (ui_ext_host_end).
+static void log_close(void) {
+    if (__atomic_exchange_n(&g_log_state, LOG_OFF, __ATOMIC_ACQ_REL) != LOG_FILE) return;
+    plat_append_close(g_log_file);
+    g_log_file = NULL;
 }
 
 static void parse_trace(void) {
@@ -698,6 +713,64 @@ static int mods_list_has(const char *list, const char *name) {
     return 0;
 }
 
+// ---- Close game: from the game back to the start screen (the native overlay's question before Quit game, ui/overlay)
+// The game is another process than the start screen, in a fresh address space (run_launcher), so going back is a
+// process again:
+//   Windows: the start screen's process waits for the game's (plat_run_again). The game ends with EXIT_TO_START; the
+//            waiting process then runs the start screen in a new process (MKW_BACK_TO_START=wait), which ends with
+//            EXIT_PLAY on Play, and the waiting process runs the game again. So one process waits for the whole
+//            session, whoever started it (Steam, a console) sees one program, and its exit code is the last game's.
+//   Linux:   the game replaced the start screen's process (execv); it replaces itself with the start screen
+//            (MKW_BACK_TO_START=1), which on Play replaces itself with the game as ever.
+// Only that exit code brings the start screen back: a crash, a fatal error and the window's close button end with
+// another one and everything ends. MKW_FROM_START=1 tells the game that a start screen started it (not --play,
+// MKW_NO_LAUNCHER=1 or another program's MKW_LAUNCHED), so that there is one to go back to.
+#define ENV_FROM_START "MKW_FROM_START"
+#define ENV_BACK_TO_START "MKW_BACK_TO_START"
+enum { EXIT_TO_START = 0x6D6B7701, EXIT_PLAY = 0x6D6B7702 };   // "mkw", 1 and 2: no exit code of a crash or of rt_fatal
+
+int rt_from_start_screen(void) {
+    const char *e = getenv(ENV_FROM_START);
+    return e && !strcmp(e, "1");
+}
+
+// The game's last call once its saves are finished and its mods said goodbye (gfx_present.c).
+void rt_back_to_start(void) {
+#ifdef _WIN32
+    // the start screen's window is another process's: Windows lets it come to the front only when the one in front
+    // (this one) allows it, as shell_host.cpp does for the game's window
+    __declspec(dllimport) int __stdcall AllowSetForegroundWindow(unsigned long process_id);   // user32
+    AllowSetForegroundWindow((unsigned long)-1);   // ASFW_ANY
+    plat_exit(EXIT_TO_START);
+#else
+    plat_setenv("MKW_LAUNCHED", "");
+    plat_setenv(ENV_FROM_START, "");
+    plat_setenv("MKW_REEXEC", "");   // memory.c's count of this game's own restarts: the next game starts at none
+    plat_setenv(ENV_BACK_TO_START, "1");
+    plat_exec_fresh();
+    plat_reexec();
+#endif
+}
+
+// Play: the game in a new process. On Windows this one waits for it and for every start screen and game after a
+// Close game, and ends with the last one's exit code; on Linux the first plat_run_again does not come back.
+static _Noreturn void play(void) {
+    for (;;) {
+        plat_setenv("MKW_LAUNCHED", "1");
+        plat_setenv(ENV_FROM_START, "1");
+        int code = plat_run_again();
+        if (code != EXIT_TO_START) plat_exit(code);
+        rt_log("launcher: the game was closed (Close game): the start screen again, in a new process");
+        log_close();   // the new start screen writes logs/launcher.log
+        plat_setenv("MKW_LAUNCHED", "");
+        plat_setenv(ENV_FROM_START, "");
+        plat_setenv(ENV_BACK_TO_START, "wait");
+        code = plat_run_again();
+        plat_setenv(ENV_BACK_TO_START, "");
+        if (code != EXIT_PLAY) plat_exit(code);
+    }
+}
+
 // The start screen (ui/launcher/launcher.cpp) comes first in the player's build (no linked game code) on a plain start, and in
 // build/mkw with --launcher. --play, MKW_NO_LAUNCHER=1 or any other mode skip it; Play runs the process again with
 // MKW_LAUNCHED=1, so the game claims its address space in a fresh process (and on Windows the window's libraries are
@@ -705,6 +778,9 @@ static int mods_list_has(const char *list, const char *name) {
 static int want_launcher(int argc, char **argv) {
     const char *done = getenv("MKW_LAUNCHED"), *off = getenv("MKW_NO_LAUNCHER");
     if ((done && *done) || (off && !strcmp(off, "1"))) return 0;
+    // Close game (below): the start screen again, whatever Start screen in the General tab says now
+    const char *back = getenv(ENV_BACK_TO_START);
+    if (back && *back) return 1;
     int asked = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--launcher")) asked = 1;
@@ -732,6 +808,7 @@ void launcher_refresh_romfs(void) {
         romfs = portable_path(cfg_game_dir(), "MKW_ROMFS", "romfs", NULL, pp_romfs, sizeof pp_romfs,
                               rt_default_romfs);
     launcher_set_romfs(romfs ? romfs : "");
+    shell_set_romfs(romfs ? romfs : "");   // the native start screen (ui/shell) checks the same path
 }
 
 static int run_launcher(int argc, char **argv) {
@@ -765,13 +842,31 @@ static int run_launcher(int argc, char **argv) {
     if (!exefs)
         exefs = portable_path(cfg_game_dir(), "MKW_EXEFS", "exefs", "main.npdm", pp_exefs, sizeof pp_exefs,
                               rt_default_exefs);
-    if (exefs) launcher_set_exefs(exefs);
-    for (int i = 1; i + 1 < argc; i++)
-        if (!strcmp(argv[i], "--gb-install")) launcher_gb_install(argv[i + 1]);
-    int r = launcher_run();
+    if (exefs) launcher_set_exefs(exefs), shell_set_exefs(exefs);
+    // Which start screen: the classic one (MKW_UI=classic, the default, or mkw.ini's [ui] shell;
+    // ui/launcher, as it was) or the native one (ui/shell: MKW_UI=native).
+    int native = shell_native();
+    // Close game brought the player here (above; "wait": the process that started this one runs the game on Play).
+    // Out of the environment at once: it is not for what this start screen starts (the update's new program, its own
+    // restart for another game folder).
+    const char *back_env = getenv(ENV_BACK_TO_START);
+    int back = back_env && *back_env ? (!strcmp(back_env, "wait") ? 2 : 1) : 0;
+    if (back) {
+        plat_setenv(ENV_BACK_TO_START, "");
+        rt_log("launcher: back from the game (Close game)");
+        shell_from_game();
+    }
+    // (a 1-Click link this session started with was installed or asked about before the game: not again)
+    for (int i = 1; i + 1 < argc && !back; i++)
+        if (!strcmp(argv[i], "--gb-install")) launcher_gb_install(argv[i + 1]), shell_start_page(shell_gb_install(argv[i + 1]) ? "get_mods" : "mods");
+    // the enabled mods' home items and pages (plugin/mkw_ui.h): only the native start screen draws them, so the classic
+    // one loads no mod's UI library, as before it existed
+    if (native) shell_hooks(), ui_ext_launcher_start(profile);
+    int r = native ? shell_run() : launcher_run();
+    ui_ext_host_end();   // on Windows this process waits for the game's: the mods' threads stop here
     if (r != LAUNCHER_PLAY) return r == LAUNCHER_FAILED ? 70 : 0;   // 70 as rt_fatal's
-    plat_setenv("MKW_LAUNCHED", "1");
-    plat_reexec();
+    if (back == 2) return EXIT_PLAY;   // Windows: the process waiting for this one starts the game (play)
+    play();
 }
 
 int main(int argc, char **argv) {
@@ -824,6 +919,8 @@ int main(int argc, char **argv) {
             if (++i == argc) return usage(argv[0]);
             *path = argv[i];
         } else if (!strcmp(argv[i], "--play") || !strcmp(argv[i], "--launcher")) {   // want_launcher's
+        } else if (!strcmp(argv[i], "--gb-install")) {   // the start screen's (1-Click); Play re-runs this command line
+            if (++i == argc) return usage(argv[0]);
         } else if (!strcmp(argv[i], "--seconds")) {
             char *end;
             if (++i == argc) return usage(argv[0]);

@@ -88,7 +88,7 @@ void *vk_usnap_take(const uint64_t *handles, int n) {
 
 static void xr_add(XRng **v, int *n, int *cap, uint64_t a, uint64_t size, int kind) {
     if (!a || !size) return;
-    if (size > (64u << 10)) size = 64u << 10;
+    if (size > MAX_RANGE) size = MAX_RANGE;
     if (*n == *cap && !(*v = realloc(*v, sizeof **v * (size_t)(*cap = *cap ? *cap * 2 : 256))))
         rt_fatal("vk_usnap: out of memory (cmp x)");
     (*v)[(*n)++] = (XRng){a, a + size, 0, kind};

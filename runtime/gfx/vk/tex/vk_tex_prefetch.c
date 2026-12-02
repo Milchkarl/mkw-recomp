@@ -1,5 +1,10 @@
 // Texture prefetch (MKW_TEX_PREFETCH): a texture the game registers in a descriptor slot is made and uploaded on a
 // thread of its own, before any draw samples it, so its first use finds the image ready.
+// MKW_TEX_PREFETCH=create (or 2) makes the image ahead but leaves the upload to the first use (make_fresh uploads an
+// entry not yet uploaded): no staging, no GPU batches to pace — only vkCreateImage and the allocation leave the replay
+// thread, which is the burst frame's cost where new textures stream in (the shape census of storm3, vk_tex_image.c:
+// create 962 ms of which vkCreateImage and binds 943, uploads 130). The full mode's menu-burst cost (#899) was its
+// uploads; the create mode has none.
 //
 // Why: the course flyover before a Grand Prix race stuttered on the replay thread, which made and uploaded each texture
 // at the first draw that sampled it: two presents of ~78 ms (frame 1478/1479 of st2, 25/11/2026, RX 6700 XT, 1.8.0,
@@ -55,6 +60,10 @@ _Thread_local int tex_pf_thread, tex_pf_failed;
 // frame, pfl2) left the course's textures waiting 32 s behind the menus'.
 #define PF_BATCH_TEXELS (4ull << 20)
 #define PF_BATCH_BYTES (32ull << 20)
+// =create has no batches to pace against: a fixed breath after each image bounds the VMA and driver lock contention
+// against the replay thread's own creates (unthrottled, a capture replay's 43k registrations ground beside its frames).
+// ~5000 images/s: a storm track's wave of hundreds is made well inside its lead, a course load's thousands in seconds.
+#define PF_CREATE_PACE_NS 200000ull
 
 static struct {
     PlatOnce once;
@@ -63,7 +72,7 @@ static struct {
     struct { tex_t t; uint64_t at; } *q;   // PF_QUEUE of them, made by pf_init; at: the registration's time
     uint32_t head, n;
     uint64_t seen[PF_SEEN];
-    int on;
+    int on;   // 1 made and uploaded ahead; 2 made ahead, uploaded at the first use (MKW_TEX_PREFETCH=create)
     // statistics (this thread's, read by the log line)
     uint64_t queued, dropped, made, raced, skipped, failed, bytes, ns;
     uint64_t skip_there, skip_mem, skip_vram, skip_watch, fail_create, fail_upload;
@@ -148,27 +157,33 @@ static void prefetch_one(const tex_t *t) {
         PF.failed++, PF.fail_create++;
         return;
     }
-    pace_wait();
+    int create_only = PF.on == 2;   // no staging and no GPU batches: nothing to pace, no write watch needed
+    if (!create_only) pace_wait();
     uint64_t t0 = plat_now_ns();
-    uint32_t gen;
-    if (vk_mem_changed(k.addr, t->L.size, 0, &gen) < 0) {   // no write watch: the first use decides by hash
+    uint32_t gen = 0;
+    if (!create_only && vk_mem_changed(k.addr, t->L.size, 0, &gen) < 0) {   // no write watch: the first use decides by hash
         PF.skipped++, PF.skip_watch++;
         return;
     }
     tex_pf_failed = 0;
-    Tex *e = create_tex(t, &k, 0);
-    pace_count(t, &f);
+    // created ahead only: the first barrier too is left to the first use (tex_pf_init_first), so this thread records
+    // nothing and never takes the upload lock — per-image begin/end against the replay's uploads slowed a capture
+    // replay 1.9 -> 11.7 s (storm3, 01/12/2026)
+    Tex *e = create_tex(t, &k, create_only);
+    if (!create_only) pace_count(t, &f);
     if (!e) {
         PF.failed++, PF.fail_create++;
         return;
     }
     e->t = *t;
-    if (e->pub.mirrored && !e->pub.gpu_owned) upload_first(e);
-    int keep = !tex_pf_failed && e->uploaded;
+    if (!create_only && e->pub.mirrored && !e->pub.gpu_owned) upload_first(e);
+    // created ahead only: the first use uploads it (make_fresh: an entry not yet uploaded), from the storage as it is then
+    int keep = !tex_pf_failed && (create_only || e->uploaded);
     lock();
     if (keep && !present_at(&k)) {
         e->wgen = gen;
         e->pf = 1;
+        e->pf_init = (uint8_t)create_only;
         e->checked = e->seen = submit_epoch;   // not idle yet (evict_idle)
         e->next_at = NULL;
         nvn_hm_put(&by_addr, &k.addr, e);
@@ -177,6 +192,7 @@ static void prefetch_one(const tex_t *t) {
         e = NULL;
     }
     unlock();
+    if (create_only) plat_sleep_ns(PF_CREATE_PACE_NS);
     if (e) {   // the replay was first, or the upload failed: nothing named it but the upload batch
         if (keep) PF.raced++;
         else PF.failed++, PF.fail_upload++;
@@ -197,8 +213,18 @@ static void prefetch_one(const tex_t *t) {
     PF.ns += plat_now_ns() - t0;
 }
 
+// Under tex_lock, before anything records GPU work on an entry made ahead without its first barrier
+// (MKW_TEX_PREFETCH=create): the barrier goes on the replay's open upload batch, before that work.
+void tex_pf_init_first(Tex *e) {
+    if (!e->pf_init) return;
+    e->pf_init = 0;
+    init_image(e, vk_upload_begin());
+    vk_upload_end();
+}
+
 // Under tex_lock: the replay's first lookup of a prefetched entry; uploaded again there when its storage changed since
 void tex_pf_first_use(Tex *e, uint32_t uploads_before) {
+    tex_pf_init_first(e);   // a lookup for a copy records it next, with no make_fresh before it
     e->pf = 0;
     PF.used++, PF.used_bytes += e->t.L.size;
     if (e->n_up != uploads_before) PF.stale++;
@@ -208,13 +234,13 @@ static void pf_log(void) {
     rt_log("vk: texture prefetch: %llu made (%.1f MiB, %.0f ms on its thread), %llu made by a first use first, %llu failed "
            "(%llu image, %llu upload), %llu skipped (%llu made already, %llu storage not the heap's, %llu VRAM, %llu no "
            "write watch), %llu queued, %llu dropped (queue full); first used by a draw %llu (%.1f MiB), %llu of them "
-           "uploaded again; %llu batches, %.0f ms waiting for them", (unsigned long long)PF.made, PF.bytes / 1048576.0, PF.ns / 1e6,
+           "uploaded %s; %llu batches, %.0f ms waiting for them", (unsigned long long)PF.made, PF.bytes / 1048576.0, PF.ns / 1e6,
            (unsigned long long)PF.raced, (unsigned long long)PF.failed, (unsigned long long)PF.fail_create,
            (unsigned long long)PF.fail_upload, (unsigned long long)PF.skipped, (unsigned long long)PF.skip_there,
            (unsigned long long)PF.skip_mem, (unsigned long long)PF.skip_vram, (unsigned long long)PF.skip_watch,
            (unsigned long long)PF.queued, (unsigned long long)PF.dropped, (unsigned long long)PF.used,
-           PF.used_bytes / 1048576.0, (unsigned long long)PF.stale, (unsigned long long)PF.batches,
-           PF.paced_ns / 1e6);
+           PF.used_bytes / 1048576.0, (unsigned long long)PF.stale, PF.on == 2 ? "there (=create: by the first use)" : "again",
+           (unsigned long long)PF.batches, PF.paced_ns / 1e6);
 }
 
 static void pf_main(void *arg) {
@@ -250,10 +276,10 @@ static void pf_main(void *arg) {
 static void pf_init(void *arg) {
     (void)arg;
     const char *v = cfg_get("MKW_TEX_PREFETCH");
-    PF.on = v && *v ? atoi(v) != 0 : 0;
-    if (PF.on && (vk_astc_mode() == VK_ASTC_CHECK || vk_texpre_on())) {
+    PF.on = !v || !*v ? 0 : !strcmp(v, "create") || atoi(v) == 2 ? 2 : atoi(v) != 0;
+    if (PF.on == 1 && (vk_astc_mode() == VK_ASTC_CHECK || vk_texpre_on())) {
         rt_log("vk: texture prefetch off: MKW_ASTC=check and MKW_TEXPRE upload on the replay thread only");
-        PF.on = 0;
+        PF.on = 0;   // =create stays: it uploads nothing, the first use uploads on the replay thread as those need
     }
     if (!PF.on) return;
     if (!(PF.q = malloc(sizeof *PF.q * PF_QUEUE)) || !plat_thread_new(pf_main, NULL, "vk tex prefetch")) {
@@ -261,7 +287,10 @@ static void pf_init(void *arg) {
         PF.on = 0;
         return;
     }
-    rt_log("vk: texture prefetch on (MKW_TEX_PREFETCH): registered textures are made and uploaded ahead of their first use");
+    rt_log(PF.on == 2 ? "vk: texture prefetch on (MKW_TEX_PREFETCH=create): registered textures are made ahead of their "
+                        "first use, which uploads them"
+                      : "vk: texture prefetch on (MKW_TEX_PREFETCH): registered textures are made and uploaded ahead of "
+                        "their first use");
 }
 
 // The game thread, at each texture registration (vk_backend.c): queued once per key.

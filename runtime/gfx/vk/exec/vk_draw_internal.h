@@ -249,10 +249,25 @@ void vk_exec_bind_shutdown(void);
 typedef struct { uint8_t key[2][32]; uint8_t has_fs; } DrawRecent;
 extern DrawRecent recent[RECENT_N] DRAW_SHARED;
 extern volatile uint32_t recent_at DRAW_SHARED;
+// MKW_COUNT_LOCAL (vk_mem_log.c): a ring per recording thread, listed for vk_exec_recent_log. With one ring every chunk
+// thread wrote it at each draw: "the same program as the last one" seldom holds when several threads take turns.
+typedef struct { DrawRecent r[RECENT_N]; uint32_t at; } DrawRecentRing;
+extern _Thread_local DrawRecentRing *recent_mine DRAW_SHARED;
+DrawRecentRing *recent_thread(void);   // this thread's ring, made and listed at its first draw (NULL: no memory)
 
 static inline void recent_note(const GfxShader *a, const GfxShader *b) {
-    uint32_t i = __atomic_load_n(&recent_at, __ATOMIC_RELAXED);
     const uint8_t *ka = gfx_shader_key(a);
+    DrawRecentRing *g = vk_count_local() ? recent_mine ? recent_mine : recent_thread() : NULL;
+    if (g) {
+        uint32_t k = g->at;
+        if (k && !memcmp(g->r[(k - 1) % RECENT_N].key[0], ka, 32)) return;
+        memcpy(g->r[k % RECENT_N].key[0], ka, 32);
+        g->r[k % RECENT_N].has_fs = b != NULL;
+        if (b) memcpy(g->r[k % RECENT_N].key[1], gfx_shader_key(b), 32);
+        __atomic_store_n(&g->at, k + 1, __ATOMIC_RELEASE);
+        return;
+    }
+    uint32_t i = __atomic_load_n(&recent_at, __ATOMIC_RELAXED);
     if (i && !memcmp(recent[(i - 1) % RECENT_N].key[0], ka, 32)) return;   // the same program as the last one
     memcpy(recent[i % RECENT_N].key[0], ka, 32);
     recent[i % RECENT_N].has_fs = b != NULL;
