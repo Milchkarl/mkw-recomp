@@ -14,6 +14,7 @@ typedef enum {
     UI_MENU_TAB_SCREEN, UI_MENU_TAB_SOUND, UI_MENU_TAB_CONTROLS, UI_MENU_TAB_GENERAL,
     UI_MENU_TAB_ADVANCED, UI_MENU_TAB_GRAPHICS,
     UI_MENU_CONTINUE, UI_MENU_QUIT,
+    UI_MENU_RESTART,          // Restart game: the game ends as with Quit game and starts again (both menus)
     UI_MENU_ON, UI_MENU_OFF, UI_MENU_AUTO, UI_MENU_DEFAULT_MARK,      // "default" beside the default value
     UI_MENU_AFTER_RESTART,    // note on a setting that is read at start
     UI_MENU_SET_BY_ENV,       // note on a setting an environment variable fixes
@@ -108,10 +109,11 @@ typedef enum {
     UI_MENU_SWITCH2, UI_MENU_SWITCH2_DESC,
     UI_MENU_DSU, UI_MENU_DSU_DESC,   // Cemuhook / DSU motion (input/dsu.c)
     UI_MENU_JOYCON_COMBINE, UI_MENU_JOYCON_COMBINE_DESC,   // MKW_JOYCON_COMBINE (gfx_window_sdl.c), at the next start
+    UI_MENU_PAD_P2, UI_MENU_PAD_P2_DESC,   // MKW_PAD_P2 (input.c), live
     UI_MENU_BUTTON_ICONS, UI_MENU_BUTTON_ICONS_DESC, UI_MENU_ICONS_NINTENDO, UI_MENU_ICONS_XBOX,
     UI_MENU_ICONS_PLAYSTATION, UI_MENU_ICONS_KEYBOARD, UI_MENU_ICONS_IN_USE,   // "in use: %s"
     UI_MENU_MENU_SHORTCUT, UI_MENU_MENU_SHORTCUT_DESC, UI_MENU_SHORTCUT_MINUS_PLUS, UI_MENU_SHORTCUT_GUIDE,
-    UI_MENU_SHORTCUT_STEAM_NOTE,
+    UI_MENU_SHORTCUT_STEAM_NOTE, UI_MENU_MENU_TOUCHPAD, UI_MENU_MENU_TOUCHPAD_DESC,
     // Controls tab: racing wheels (ui/menu/wheel_page.cpp, input/wheel.c)
     UI_MENU_WHEEL, UI_MENU_WHEEL_DEVICE_DESC, UI_MENU_WHEEL_LIVE, UI_MENU_WHEEL_PEDALS_LIVE, UI_MENU_WHEEL_NOT_SET,
     UI_MENU_WHEEL_FFB_YES, UI_MENU_WHEEL_FFB_NO, UI_MENU_WHEEL_NO_FFB, UI_MENU_WHEEL_ON, UI_MENU_WHEEL_ON_DESC,
@@ -359,6 +361,8 @@ typedef enum {
     // the two answers of that question when a start screen started the game: the game alone ends and the start
     // screen comes back, or everything ends
     UI_OVERLAY_CLOSE_GAME, UI_OVERLAY_QUIT_APP,
+    // the line under the question before Restart game
+    UI_OVERLAY_RESTART_BODY,
     // an address a mod asked to open in the browser and the system could not (ui/shell/view/shell_feed.cpp): the card's
     // title over the address, and its button that puts the address on the clipboard
     UI_SHELL_URL_TITLE, UI_SHELL_URL_COPY,

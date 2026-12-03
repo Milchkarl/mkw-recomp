@@ -131,6 +131,15 @@ static const char *log_name_own(void) {
 
 // Opens the log file for a game run or the start screen (game = 1) and writes the buffered lines to it; anything else
 // drops them. Runs on the main thread before the boot starts other threads.
+// Windows' record of the last crash of mkw.exe (win32_wer.c), on its own thread: a fast fail (0xC0000409) left the
+// previous run's log without an error line (#927 #979 #1025 #1032), and the event log query may take a while
+static void log_crash_record(void *arg) {
+    (void)arg;
+    char rec[320];
+    if (plat_last_crash_record("mkw.exe", 72, rec, sizeof rec))
+        rt_log("diag: Windows' newest crash record of mkw.exe in the last 3 days: %s", rec);
+}
+
 static void log_open(int game, const char *own) {
     char dir[PLAT_PATH_MAX * 3], from[PLAT_PATH_MAX * 3 + 16], to[PLAT_PATH_MAX * 3 + 16];
     char *cut = NULL;
@@ -172,6 +181,8 @@ static void log_open(int game, const char *own) {
     // commit no release has tells a report from a build with local changes (#88 on 11/11/2026: a log line of a
     // transcoder that is in no commit)
     rt_log("log: %s (MKW Recomp %s)", g_log_path, rt_port_version);
+    PlatThread *wer = plat_thread_new(log_crash_record, NULL, "crash record");
+    if (wer) plat_thread_detach(wer);
     unsigned ssf = 0;   // Windows 0xC0000409/0xD exits: is hardware stack protection on (platform.h)
     int ss = plat_shadow_stack(&ssf);
     if (ss == 0)
@@ -328,8 +339,13 @@ static void crash_handler(const PlatCrash *x) {
         rt_logf("  word at rsp %p%s%s\n", (void *)x->ret, from ? ", in lifted function " : "",
                 from ? ldr_describe(from, d, sizeof d) : "");
     }
-    uint64_t f = lifted_function(rip);
+    // Only a fault in our own code is in a lifted function: one in another DLL's was given the nearest lifted function
+    // below its address (#1019: ucrtbase.dll's memcpy read as "f_70000000c0 = main+0xc0")
+    int own = !x->module || !strcmp(x->module, "mkw") || !strcmp(x->module, "mkwgame");
+    uint64_t f = own ? lifted_function(rip) : 0;
     if (f) rt_logf("  in lifted function f_%llx = %s\n", (unsigned long long)f, ldr_describe(f, d, sizeof d));
+    if (x->thread[0]) rt_logf("  thread \"%s\"\n", x->thread);
+    if (x->host_stack[0]) rt_logf("  host stack: %s\n", x->host_stack);
     Cpu *c = kern_cpu();
     if (c) {
         for (int i = 0; i < 31; i++)
@@ -685,12 +701,76 @@ static const char *portable_path(const char *dir, const char *var, const char *s
     return plat_file_exists(probe) ? out : fallback;
 }
 
+// The package or folder the last setup linked (setup-state.json's "romfs": "link PATH", tools/prepare/prepare.py), for
+// a start whose mkw.ini lost its romfs line: #1038 (0.1.21 AppImage, a .nup linked) read "RomFS  not found" with an
+// empty path from its second start on, the setup's record still naming the package. NULL when there is none.
+// json.dumps writes non-ASCII as \uXXXX (surrogate pairs past the BMP): read back as UTF-8.
+static unsigned json_hex4(const char *p) {
+    unsigned v = 0;
+    for (int i = 0; i < 4; i++) {
+        char h = p[i];
+        int d = h >= '0' && h <= '9'   ? h - '0'
+                : h >= 'a' && h <= 'f' ? h - 'a' + 10
+                : h >= 'A' && h <= 'F' ? h - 'A' + 10
+                                       : -1;
+        if (d < 0) return 0x110000;
+        v = v * 16 + (unsigned)d;
+    }
+    return v;
+}
+
+static const char *setup_linked_romfs(const char *dir, char *out, size_t cap) {
+    char path[PLAT_PATH_MAX * 3];
+    snprintf(path, sizeof path, "%s/setup-state.json", dir);
+    uint64_t size = 0;
+    char *data = (char *)plat_file_read(path, &size);
+    if (!data) return NULL;
+    char *text = realloc(data, (size_t)size + 1);
+    if (!text) return free(data), NULL;
+    text[size] = 0;
+    static const char pat[] = "\"romfs\": \"link ";
+    const char *p = strstr(text, pat);
+    size_t n = 0;
+    if (p)
+        for (p += sizeof pat - 1; *p && *p != '"' && n + 5 < cap; p++) {
+            if (*p == '\\' && p[1] == 'u') {
+                unsigned u = json_hex4(p + 2);
+                if (u >= 0xd800 && u < 0xdc00 && p[6] == '\\' && p[7] == 'u') {
+                    unsigned lo = json_hex4(p + 8);
+                    if (lo >= 0xdc00 && lo < 0xe000) u = 0x10000 + ((u - 0xd800) << 10) + (lo - 0xdc00), p += 6;
+                }
+                if (u > 0x10ffff) break;
+                p += 5;
+                if (u < 0x80) out[n++] = (char)u;
+                else if (u < 0x800) out[n++] = (char)(0xc0 | u >> 6), out[n++] = (char)(0x80 | (u & 63));
+                else if (u < 0x10000)
+                    out[n++] = (char)(0xe0 | u >> 12), out[n++] = (char)(0x80 | (u >> 6 & 63)),
+                    out[n++] = (char)(0x80 | (u & 63));
+                else
+                    out[n++] = (char)(0xf0 | u >> 18), out[n++] = (char)(0x80 | (u >> 12 & 63)),
+                    out[n++] = (char)(0x80 | (u >> 6 & 63)), out[n++] = (char)(0x80 | (u & 63));
+                continue;
+            }
+            if (*p == '\\' && p[1]) p++;   // JSON's \\ and \"
+            out[n++] = *p;
+        }
+    out[n] = 0;
+    free(text);
+    return n ? out : NULL;
+}
+
 static void portable_paths(RtConfig *c) {
     const char *exe = cfg_game_dir();
     c->exefs = portable_path(exe, "MKW_EXEFS", "exefs", "main.npdm", pp_exefs, sizeof pp_exefs, c->exefs);
     // The RomFS: a romfs/ folder of loose files in the selected game folder, as exefs/ (MKW_ROMFS, mkw.ini's romfs and
     // --romfs may also name a .nup package, romfs.c).
     c->romfs = portable_path(exe, "MKW_ROMFS", "romfs", NULL, pp_romfs, sizeof pp_romfs, c->romfs);
+    if (!*c->romfs && setup_linked_romfs(exe, pp_romfs, sizeof pp_romfs)) {
+        rt_log("cfg: mkw.ini names no romfs; the last setup linked %s, used and written back", pp_romfs);
+        c->romfs = pp_romfs;
+        cfg_set("MKW_ROMFS", pp_romfs);
+        cfg_save();
+    }
     c->profile = portable_path(exe, "MKW_PROFILE_DIR", "profile", ".", pp_profile, sizeof pp_profile, c->profile);
     if (!*c->profile) {   // the player's build bakes no path in: saves go to profile/ in the selected game folder
         snprintf(pp_profile, sizeof pp_profile, "%s/profile", exe);
@@ -727,7 +807,13 @@ static int mods_list_has(const char *list, const char *name) {
 // MKW_NO_LAUNCHER=1 or another program's MKW_LAUNCHED), so that there is one to go back to.
 #define ENV_FROM_START "MKW_FROM_START"
 #define ENV_BACK_TO_START "MKW_BACK_TO_START"
-enum { EXIT_TO_START = 0x6D6B7701, EXIT_PLAY = 0x6D6B7702 };   // "mkw", 1 and 2: no exit code of a crash or of rt_fatal
+#define ENV_RESTARTED_FROM "MKW_RESTARTED_FROM"   // Restart game on Windows: the pid of the game before (wait_restarted_from)
+// Restart game (rt_restart_game) is the same kind of process again, with the game in place of the start screen: on
+// Windows a game a start screen started ends with EXIT_RESTART and the waiting process runs the game again; any other
+// game starts a new process with its own arguments, which waits for this one to end, and ends. On Linux the game
+// replaces itself with the game.
+enum { EXIT_TO_START = 0x6D6B7701, EXIT_PLAY = 0x6D6B7702, EXIT_RESTART = 0x6D6B7703 };   // "mkw", 1, 2 and 3: no exit
+                                                                                          // code of a crash or rt_fatal
 
 int rt_from_start_screen(void) {
     const char *e = getenv(ENV_FROM_START);
@@ -752,13 +838,49 @@ void rt_back_to_start(void) {
 #endif
 }
 
+void rt_restart_game(void) {
+#ifdef _WIN32
+    __declspec(dllimport) int __stdcall AllowSetForegroundWindow(unsigned long process_id);   // user32
+    AllowSetForegroundWindow((unsigned long)-1);   // ASFW_ANY: the new game's window comes to the front
+    if (rt_from_start_screen()) plat_exit(EXIT_RESTART);   // play() below runs it again
+    // a new process of its own: it waits for this one to end (wait_restarted_from), which holds the profile's lock
+    char pid[16];
+    snprintf(pid, sizeof pid, "%u", (unsigned)plat_process_id());
+    plat_setenv(ENV_RESTARTED_FROM, pid);
+#else
+    plat_setenv("MKW_REEXEC", "");   // memory.c's count of this game's own restarts: the next game starts at none
+    plat_exec_fresh();
+#endif
+    if (plat_start_again() == 0) plat_exit(0);   // (Linux: not reached on success)
+    const char *msg = "Restart game: the game could not be started again. Start it again yourself; your progress up "
+                      "to the last save is kept.";
+    rt_log("%s", msg);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "mkw-recomp", msg, NULL);
+    plat_exit(70);
+}
+
+// A game Restart game started in a new process of its own (Windows): the game before it may not have ended yet, and
+// until it has, it holds the profile's lock (boot.c lock_profile: "already running", 02/12/2026) and its GPU memory.
+static void wait_restarted_from(void) {
+    const char *from = getenv(ENV_RESTARTED_FROM);
+    if (!from || !*from) return;
+    const uint32_t pid = (uint32_t)strtoul(from, NULL, 10);
+    plat_setenv(ENV_RESTARTED_FROM, "");
+    if (pid) plat_wait_process(pid, 30000);
+}
+
 // Play: the game in a new process. On Windows this one waits for it and for every start screen and game after a
-// Close game, and ends with the last one's exit code; on Linux the first plat_run_again does not come back.
+// Close game or a Restart game, and ends with the last one's exit code; on Linux the first plat_run_again does not
+// come back.
 static _Noreturn void play(void) {
     for (;;) {
         plat_setenv("MKW_LAUNCHED", "1");
         plat_setenv(ENV_FROM_START, "1");
         int code = plat_run_again();
+        while (code == EXIT_RESTART) {
+            rt_log("launcher: the game was restarted (Restart game): the game again, in a new process");
+            code = plat_run_again();
+        }
         if (code != EXIT_TO_START) plat_exit(code);
         rt_log("launcher: the game was closed (Close game): the start screen again, in a new process");
         log_close();   // the new start screen writes logs/launcher.log
@@ -876,6 +998,7 @@ int main(int argc, char **argv) {
     // --verify PACKAGE: every file of a packed dump read back and its .zs files decompressed (sdk/fs/pack_verify.c)
     if (argc >= 2 && !strcmp(argv[1], "--verify")) return pack_verify_main(argc - 2, argv + 2);
     if (want_launcher(argc, argv)) return run_launcher(argc, argv);
+    wait_restarted_from();   // before the address space, the profile's lock and the GPU are claimed
 #ifdef __linux__
     // MKW_ALLOW_PTRACE=1: let a debugger attach (tools/run/stacks.py) under yama ptrace_scope 1, without root.
     const char *pt = getenv("MKW_ALLOW_PTRACE");

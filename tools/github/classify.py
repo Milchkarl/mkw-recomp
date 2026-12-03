@@ -162,7 +162,12 @@ class Signature:
 
 
 def load_signatures(path: Path = SIGNATURES) -> list[Signature]:
-    rows = tomllib.loads(path.read_text(encoding="utf-8"))["signature"]
+    return parse_signatures(path.read_text(encoding="utf-8"))
+
+
+def parse_signatures(text: str) -> list[Signature]:
+    """signatures.toml's rows; the Discord bot reads the file from GitHub, without the checkout."""
+    rows = tomllib.loads(text)["signature"]
     return [
         Signature(r["issue"], tuple(s.lower() for s in r["all"]), r["what"], r.get("fixed"), r.get("wiki", ""))
         for r in rows

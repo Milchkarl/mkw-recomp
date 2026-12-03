@@ -2470,6 +2470,7 @@ extern "C" int launcher_run(void) {
     // haptic device here while that thread could close it too, and SDL frees the same effect twice (#1004, a Moza R5
     // at Play: SDL_DINPUT_HapticDestroyEffect reading 0x30)
     wheel_ffb_shutdown();
+    input_pads_stop();   // the pads' thread reads the gamepads SDL_Quit frees (input.c)
     SDL_Quit();
     if (L.directory_restart) plat_reexec();
     rt_log("launcher: %s", L.result == LAUNCHER_PLAY ? "play" : L.relaunch ? "the update starts" : "quit");

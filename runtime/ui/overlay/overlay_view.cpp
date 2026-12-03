@@ -28,6 +28,7 @@ using kit::Pad;
 const char *const kTabs = "ov.tabs";      // the tab bar's group; a tab's stop is "ov.tabs:<key>"
 const char *const kTile = "ov.game.back"; // the picture's tile
 const char *const kQuit = "ov.quit";      // the question before Quit game
+const char *const kRestart = "ov.restart"; // the question before Restart game
 constexpr float kTabTop = 24, kTabH = 76, kTabPad = 26, kTabIcon = 34, kTabEm = 30, kOverHead = 84;
 constexpr size_t kMaxOver = 8;            // pages one over another on a tab
 constexpr int kMaxTabs = 64;              // of the mods, shown
@@ -73,6 +74,7 @@ void View::Select(const std::string &key) {
 void View::Open(const std::string &page_id) { asks_.push_back(page_id); }
 void View::Back() { ++ask_back_; }
 void View::AskQuit() { ask_quit_ = true; }
+void View::AskRestart() { ask_restart_ = true; }
 
 shell::ModPage *View::PageFor(const std::string &key) {
     std::unique_ptr<shell::ModPage> &page = pages_[key];
@@ -223,6 +225,16 @@ void View::Asks(kit::Ui &ui) {
         ui.OpenModal(m);
     }
     ask_quit_ = false;
+    if (ask_restart_ && services_.restart && !ui.ModalOpen(kRestart)) {
+        kit::ModalSpec m;
+        m.id = kRestart;
+        m.title = text.restart;
+        m.body = text.restart_body;
+        m.actions.push_back({text.restart, kit::ButtonKind::Primary, true, ""});
+        m.bottom = ui.strings.cancel;
+        ui.OpenModal(m);
+    }
+    ask_restart_ = false;
 }
 
 // The tabs across the header: the one shown in the accent on its soft pill with the bar on the rule; the focus on a
@@ -292,7 +304,8 @@ int View::TabBar(kit::Ui &ui, const std::vector<Tab> &tabs, int at, bool inert) 
     return picked;
 }
 
-// The Game tab: the game's picture, live, in the tile that goes back to it; Continue and Quit game beside it.
+// The Game tab: the game's picture, live, in the tile that goes back to it; Continue, Restart game (when the host
+// can) and Quit game beside it.
 kit::Rect View::GameTab(kit::Ui &ui, PageRect r, const Picture &pic) {
     const kit::Palette &p = ui.theme.pal;
     const kit::Metrics &m = ui.theme.m;
@@ -317,6 +330,13 @@ kit::Rect View::GameTab(kit::Ui &ui, PageRect r, const Picture &pic) {
     const kit::Reply a = ui.ActionRow(resume, x0, cy, x1);
     if (a.activated && services_.close) services_.close();
     cy += a.h;
+    if (services_.restart) {
+        kit::RowSpec restart;
+        restart.id = "ov.game.restart", restart.icon = "refresh", restart.label = text.restart;
+        const kit::Reply r = ui.ActionRow(restart, x0, cy, x1);
+        if (r.activated) AskRestart();
+        cy += r.h;
+    }
     kit::RowSpec quit;
     quit.id = "ov.game.quit", quit.icon = "power", quit.label = text.quit, quit.destructive = true;
     if (ui.ActionRow(quit, x0, cy, x1).activated) AskQuit();
@@ -396,7 +416,7 @@ bool View::Frame(kit::Ui &ui, const Picture &pic, bool open) {
         if (drawer_page_) drawer_page_->Leave();
         if (!open) { // nothing asks the player anything any more (a list of choices of the kit's own stays until the way back is over)
             ui.CloseKeyboard();
-            for (const char *modal : {kQuit, "settings.reset", "mp.actions", "mp.ask", "reg.ask"}) ui.CloseModal(modal);
+            for (const char *modal : {kQuit, kRestart, "settings.reset", "mp.actions", "mp.ask", "reg.ask"}) ui.CloseModal(modal);
         }
         if (open) { // every opening starts on the Game tab, the focus on the way back
             pages_.clear();
@@ -553,6 +573,7 @@ bool View::Frame(kit::Ui &ui, const Picture &pic, bool open) {
         if (asked.index < quit_at) services_.to_start();
         else if (asked.index == quit_at && services_.quit) services_.quit();
     }
+    if (ui.PollModal(kRestart).state == kit::ModalResult::Action && services_.restart) services_.restart();
     if (!keep) {
         CloseDrawer(); // (what it was over goes)
         if (!over_.empty()) Back(); // a mod's page that is gone: what is under it

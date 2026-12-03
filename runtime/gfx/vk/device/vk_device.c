@@ -692,6 +692,7 @@ static int create_device(void) {
         lim = lim_ram;
     }
     if (lim && atoll(lim) > 0) {
+        g_vk.mem_cap_mib = (uint64_t)atoll(lim);   // the integrated GPU's tile slots follow it (vk_default_sparse_mib)
         VkDeviceSize total = 0, cap = (VkDeviceSize)atoll(lim) << 20;
         int discrete = dp.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
         uint32_t counted = 0;   // the heaps the cap is split over

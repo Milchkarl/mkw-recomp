@@ -12,6 +12,7 @@ pinned DXC 1.9.2609.5, and runs `spirv-val`.
 | [patches/](patches/README.md) | The tracked changes to the pinned SDK |
 | [provider/](provider/README.md) | The optional diagnostic provider's CMake and API glue |
 | [provider_shaders/](provider_shaders/README.md) | The diagnostic provider's shader compiler and lookup generator |
+| [upscaler/](upscaler/README.md) | `upscaler/fsr3_upscaler_shaders.py`: the FSR 3.1 upscaler's SPIR-V for Linux, `third_party/FidelityFX/spirv/ffx_fsr3upscaler_vk.h` ([how](../../third_party/FidelityFX/README.md#rebuilding-spirvffx_fsr3upscaler_vkh)) |
 
 The production shader uses the official provider layout:
 

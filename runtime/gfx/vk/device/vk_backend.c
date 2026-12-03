@@ -546,6 +546,14 @@ static void held_wait(Held *h) {
 // it: on a CPU with 4 P-cores and 4 E-cores (12 processors) it left the game's threads and the recording chunks 3
 // P-cores, and the game went from 30 fps in 0.1.12 (replay on the last E-core) to 18 (#497, RTX 3050 laptop, Linux);
 // there the last physical core is kept, as before. Applied at each present, on the replay thread.
+// On Windows the placement was not this until 01/12/2026 (win32.c plat_process_affinity: the process lost the core and
+// the replay thread never had it), so wrc1's +4.8 ms is of a process on 5 of its 6 cores, not of this placement, and
+// wants measuring again. As it was, on against off cost +0.49 ms a frame with four players (in-run A/B and inverted
+// twins, twice, at a fixed 60: n1-o1, o1i, o2, o2i; Ryzen 7 3700X, 8 cores with SMT, RTX 2060 SUPER, 01/12/2026), and
+// plat_cpu_cores counted a core less from then on: with 6 cores and SMT, MKW_WB_PAR's default went off (n1-6off, the
+// process held to 12 processors). With the core the replay thread's: +0.01 ms with four players, the replay's own
+// time -0.29 (n1-f1, f1i, f2, f2i), and +0.11 with one (n1-g1, g1i, g2, g2i): on that CPU the placement is worth
+// nothing either way, and no longer costs.
 // MKW_FAST_CORES (default 1 on Linux with a hybrid CPU and FAST_CORES_MIN fast processors to spare, else 0; "ab"): the
 // frame's threads (the game's, the recording chunks, the recorder, the completion and shadow threads, the render
 // thread) on the fastest cores only (plat_cpu_fast), the replay core aside; background work (pipeline builds,
@@ -560,7 +568,8 @@ static void held_wait(Held *h) {
 // cores), where the game's ~95 threads and the recording would most likely lose more than the E-cores' slower clock
 // costs them. 8 is a hypothesis, not a measurement: no CPU with few P-cores was tried. With the replay thread kept on
 // a slow core for want of fast ones (#497) it stays off: 0.1.12's split, the one measured there. Off on Windows until measured
-// there: its scheduler places threads by their activity, and its process mask would also hold the background threads.
+// there: its scheduler places threads by their activity, and the process's placement would also hold the background
+// threads (plat_thread_background does nothing there).
 #define FAST_CORES_MIN 8
 // MKW_SUBMIT_APART (default 1; 0 the old placement; "ab" in the B blocks only): the threads "vk submit" and "vk present"
 // with the frame's threads, not on the replay thread's processor. On Linux a thread starts on its creator's
@@ -633,7 +642,13 @@ static void replay_core(void) {
     uint64_t base = fon ? fast : all, others = on ? base & ~plat_cpu_core_of(c) : base;
     if (state != applied) {
         plat_process_affinity(others);
-        plat_thread_affinity(NULL, on ? own : base);
+        if (!plat_thread_affinity(NULL, on ? own : base) && on) {
+            // The others are off the core by now: without the replay thread on it, it would be a core nobody uses.
+            rt_log("vk: replay core: the replay thread could not be put on processor %d; every thread stays on the "
+                   "frame's processors (MKW_REPLAY_CORE off)", c);
+            mode = 0, on = 0, state &= ~1, others = base;
+            plat_process_affinity(base), plat_thread_affinity(NULL, base);
+        }
     }
     if (mode) helpers_place(on && !son ? own : others);
     applied = state, placed = helpers;

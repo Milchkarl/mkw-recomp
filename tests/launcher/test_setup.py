@@ -248,6 +248,28 @@ def test_fetch_update_package(
             assert out.stat().st_mode & 0o777 == 0o755
 
 
+@pytest.mark.parametrize("os_name", ["linux", "windows"])
+@pytest.mark.parametrize("level", ["v2", None])
+def test_noavx2_package_updates_to_its_own_kind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, os_name: str, level: str | None
+) -> None:
+    """A -noavx2 package (setup/cpu-level = v2, release.py --cpu noavx2) takes the -noavx2 asset of the release, on
+    Linux too (discussion #833); without the marker, the normal one. The normal one would not start on its CPU."""
+    import contextlib
+    import io
+
+    script = tmp_path / "setup/src/prepare/update.py"   # update.py reads the marker at parents[3]: setup/cpu-level
+    if level:
+        (tmp_path / "cpu-level").write_text(level + "\n")
+    monkeypatch.setattr(update, "__file__", str(script))
+    names = [f"mkw-recomp-v9.8.7{s}" for s in (*update.ASSET_SUFFIX.values(), *update.NOAVX2_SUFFIX.values())]
+    release = {"tag_name": "v9.8.7", "assets": [{"name": n} for n in names]}
+    monkeypatch.setattr(update, "get", lambda url, timeout: contextlib.closing(io.BytesIO(json.dumps(release).encode())))
+    tag, asset = update.latest_asset(os_name)
+    want = (update.NOAVX2_SUFFIX if level else update.ASSET_SUFFIX)[os_name]
+    assert tag == "v9.8.7" and asset["name"] == "mkw-recomp-v9.8.7" + want
+
+
 @pytest.mark.parametrize("failure", ["incomplete", "reset"])
 def test_fetch_interrupted_download(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], failure: str,

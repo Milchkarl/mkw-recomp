@@ -98,6 +98,7 @@ void Close() {
 }
 void Quit() { gfx_window_request_close(); } // as the classic "Quit game"
 void ToStart() { gfx_window_request_to_start(); } // Close game: the same end, then the start screen again
+void Restart() { gfx_window_request_restart(); } // Restart game: the same end, then the game again
 
 std::vector<overlay::ModLine> Mods() {
     std::vector<overlay::ModLine> out;
@@ -143,6 +144,8 @@ void Words() {
     t.quit_body = menu_text(UI_OVERLAY_QUIT_BODY);
     t.close_game = menu_text(UI_OVERLAY_CLOSE_GAME);
     t.quit_app = menu_text(UI_OVERLAY_QUIT_APP);
+    t.restart = menu_text(UI_MENU_RESTART);
+    t.restart_body = menu_text(UI_OVERLAY_RESTART_BODY);
     t.mods_note = menu_text(UI_OVERLAY_MODS_NOTE);
     t.mods_none = menu_text(UI_MODS_FILTER_NONE);
     t.on = menu_text(UI_MENU_ON);
@@ -291,6 +294,7 @@ int overlay_frame(const MenuTarget *t, int open_now) {
         overlay::Services services;
         services.close = Close, services.quit = Quit, services.mods = Mods, services.status = Status, services.profile = Profile;
         services.texture = Texture;
+        services.restart = Restart;
         if (rt_from_start_screen()) services.to_start = ToStart; // else there is no start screen to go back to
         H.view.reset(new overlay::View(services));
         pages::settings_in_game(true);

@@ -200,15 +200,17 @@ static void grow(void **arr, int *cap, size_t elem) {
 // MKW_SPARSE_MIB: most slot memory. run-sp3 (3 GB cap) bound 1 472 MiB, nearly all in three 8192x8192x68 arrays
 // (BC6H 509, two ASTC as BC7 505 and 374), and 64 other textures (menu icons, the ASTC the arrays are copied from) had
 // no memory left. Past it a block stays non-resident (reads zero); a new image binds its coarse levels first.
-// Unset, it comes from the GPU type and its largest device-local heap (vk_default_sparse_mib). 0 lifts it.
+// Unset, it comes from the GPU type and its largest device-local heap, or an integrated GPU's memory cap
+// (vk_default_sparse_mib). 0 lifts it.
 static uint64_t budget_default(void) {
     VkCtx *c = vk_ctx();
-    if (!c) return vk_default_sparse_mib(0, 0);
+    if (!c) return vk_default_sparse_mib(0, 1, 0, 0);
     uint64_t vram = 0;
     for (uint32_t h = 0; h < c->mem_props.memoryHeapCount; h++)
         if (c->mem_props.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT && c->mem_props.memoryHeaps[h].size > vram)
             vram = c->mem_props.memoryHeaps[h].size;
-    return vk_default_sparse_mib(c->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, vram >> 20);
+    return vk_default_sparse_mib(c->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, c->props.vendorID == 0x1002,
+                                 vram >> 20, c->mem_cap_mib);
 }
 
 // A whole number of MiB, digits only, below 2^44 (so the shift to bytes cannot wrap). Why: atol took "abc" and "1g"

@@ -77,7 +77,7 @@ id = "avx2"
 seen = 82
 faq = "does-my-cpu-need-avx2"
 any = ["\\bavx2?\\b"]
-reply = "On Windows, a CPU without AVX2 uses the `-windows-x64-noavx2.zip` package of each [release]({repo_url}/releases/latest) (from v0.1.16; it needs SSE4.2). Linux has no package without AVX2 yet."
+reply = "On Windows, a CPU without AVX2 uses the `-windows-x64-noavx2.zip` package of each [release]({repo_url}/releases/latest) (from v0.1.16; it needs SSE4.2); on Linux, the `-x86_64-noavx2.AppImage` (from v0.1.22)."
 
 [[topic]]
 id = "macos"

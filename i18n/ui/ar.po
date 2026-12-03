@@ -300,6 +300,12 @@ msgctxt "UI_MENU_QUIT"
 msgid "Quit game"
 msgstr "الخروج من اللعبة"
 
+#. The in-game menu: the button that ends the game as Quit game does and starts it again at once, so settings
+#. read at start apply
+msgctxt "UI_MENU_RESTART"
+msgid "Restart game"
+msgstr "إعادة تشغيل اللعبة"
+
 msgctxt "UI_MENU_ON"
 msgid "On"
 msgstr "تشغيل"
@@ -1085,6 +1091,18 @@ msgctxt "UI_MENU_JOYCON_COMBINE"
 msgid "Join left and right Joy-Con"
 msgstr "دمج Joy-Con الأيسر والأيمن"
 
+msgctxt "UI_MENU_PAD_P2"
+msgid "Keyboard + one controller"
+msgstr "لوحة المفاتيح + وحدة تحكم واحدة"
+
+msgctxt "UI_MENU_PAD_P2_DESC"
+msgid ""
+"On: the keyboard is player 1 and the first controller is player 2, so two players need only one "
+"controller. Off: the first controller is player 1 too."
+msgstr ""
+"تشغيل: لوحة المفاتيح هي اللاعب 1 ووحدة التحكم الأولى هي اللاعب 2، فيحتاج لاعبان إلى وحدة تحكم "
+"واحدة فقط. إيقاف: وحدة التحكم الأولى هي اللاعب 1 أيضًا."
+
 msgctxt "UI_MENU_JOYCON_COMBINE_DESC"
 msgid ""
 "On: a left and a right Joy-Con paired together act as one controller. Off: each Joy-Con stays its "
@@ -1173,6 +1191,18 @@ msgstr ""
 "ملاحظة: إذا استخدمت زر Guide، أوقف 'Guide button focuses Steam' في Steam (الإعدادات -> وحدة "
 "التحكم -> إعدادات متقدمة).\n\nفي Windows، أوقف أيضا 'Allow your controller to open Game Bar' "
 "(الإعدادات -> الألعاب -> Game Bar)."
+
+msgctxt "UI_MENU_MENU_TOUCHPAD"
+msgid "Touchpad opens the menu"
+msgstr "لوحة اللمس تفتح القائمة"
+
+msgctxt "UI_MENU_MENU_TOUCHPAD_DESC"
+msgid ""
+"On: pressing the touchpad of a DualShock 4 or DualSense opens or closes this menu. Off: the "
+"touchpad does nothing."
+msgstr ""
+"تشغيل: الضغط على لوحة اللمس في DualShock 4 أو DualSense يفتح هذه القائمة أو يغلقها. إيقاف: لوحة "
+"اللمس لا تفعل شيئًا."
 
 msgctxt "UI_MENU_WHEEL"
 msgid "Racing wheel"
@@ -1607,8 +1637,12 @@ msgstr "تبادل %s مع %s"
 
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_NOTICE_PADS_MISSING"
-msgid "%d players need a controller each: %d connected. The keyboard only counts for player 1."
-msgstr "%d لاعبين يحتاج كل منهم إلى ذراع: المتصل %d. لوحة المفاتيح تحتسب للاعب 1 فقط."
+msgid ""
+"%d players need a controller each: %d connected. The keyboard only counts for player 1: to play "
+"with it and one controller, turn on Keyboard + one controller (F1, Controls)."
+msgstr ""
+"يحتاج %d لاعبين إلى وحدة تحكم لكل منهم: المتصل %d. لوحة المفاتيح تُحسب للاعب 1 فقط: للعب بها "
+"وبوحدة تحكم واحدة، فعّل لوحة المفاتيح + وحدة تحكم واحدة (F1، التحكم)."
 
 msgctxt "UI_MENU_PADS"
 msgid "Controllers"
@@ -3935,6 +3969,11 @@ msgstr "إغلاق اللعبة"
 msgctxt "UI_OVERLAY_QUIT_APP"
 msgid "Quit application"
 msgstr "الخروج من التطبيق"
+
+#. The in-game overlay: the line under the question "Restart game", before the game closes and starts again
+msgctxt "UI_OVERLAY_RESTART_BODY"
+msgid "Progress since the last save is lost. Settings that apply after a restart take effect."
+msgstr "يضيع التقدم منذ آخر حفظ. تسري الإعدادات التي تنطبق بعد إعادة التشغيل."
 
 #. A card over the page when a mod's link could not be opened in the browser: its title, over the address
 msgctxt "UI_SHELL_URL_TITLE"

@@ -303,6 +303,12 @@ msgctxt "UI_MENU_QUIT"
 msgid "Quit game"
 msgstr "Oyundan çık"
 
+#. The in-game menu: the button that ends the game as Quit game does and starts it again at once, so settings
+#. read at start apply
+msgctxt "UI_MENU_RESTART"
+msgid "Restart game"
+msgstr "Oyunu yeniden başlat"
+
 msgctxt "UI_MENU_ON"
 msgid "On"
 msgstr "Açık"
@@ -1104,6 +1110,18 @@ msgctxt "UI_MENU_JOYCON_COMBINE"
 msgid "Join left and right Joy-Con"
 msgstr "Sol ve sağ Joy-Con'u birleştir"
 
+msgctxt "UI_MENU_PAD_P2"
+msgid "Keyboard + one controller"
+msgstr "Klavye + bir kumanda"
+
+msgctxt "UI_MENU_PAD_P2_DESC"
+msgid ""
+"On: the keyboard is player 1 and the first controller is player 2, so two players need only one "
+"controller. Off: the first controller is player 1 too."
+msgstr ""
+"Açık: klavye 1. oyuncu, ilk kumanda 2. oyuncudur; böylece iki oyuncu için tek kumanda yeter. "
+"Kapalı: ilk kumanda da 1. oyuncudur."
+
 msgctxt "UI_MENU_JOYCON_COMBINE_DESC"
 msgid ""
 "On: a left and a right Joy-Con paired together act as one controller. Off: each Joy-Con stays its "
@@ -1197,6 +1215,18 @@ msgstr ""
 "Not: Guide düğmesini kullanıyorsanız Steam'de 'Guide button focuses Steam' seçeneğini kapatın "
 "(Ayarlar -> Kontrolcü -> Gelişmiş Ayarlar).\n\nWindows'ta ayrıca 'Allow your controller to open "
 "Game Bar' seçeneğini kapatın (Ayarlar -> Oyun -> Game Bar)."
+
+msgctxt "UI_MENU_MENU_TOUCHPAD"
+msgid "Touchpad opens the menu"
+msgstr "Dokunmatik yüzey menüyü açar"
+
+msgctxt "UI_MENU_MENU_TOUCHPAD_DESC"
+msgid ""
+"On: pressing the touchpad of a DualShock 4 or DualSense opens or closes this menu. Off: the "
+"touchpad does nothing."
+msgstr ""
+"Açık: DualShock 4 veya DualSense'in dokunmatik yüzeyine basmak bu menüyü açar veya kapatır. "
+"Kapalı: dokunmatik yüzey hiçbir şey yapmaz."
 
 msgctxt "UI_MENU_WHEEL"
 msgid "Racing wheel"
@@ -1648,9 +1678,12 @@ msgstr "%s ile %s yer değiştirdi"
 
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_NOTICE_PADS_MISSING"
-msgid "%d players need a controller each: %d connected. The keyboard only counts for player 1."
+msgid ""
+"%d players need a controller each: %d connected. The keyboard only counts for player 1: to play "
+"with it and one controller, turn on Keyboard + one controller (F1, Controls)."
 msgstr ""
-"%d oyuncunun her biri için bir kumanda gerekir: %d bağlı. Klavye yalnızca 1. oyuncu için sayılır."
+"%d oyuncunun her birine bir kumanda gerekir: %d bağlı. Klavye yalnızca 1. oyuncu için geçerlidir: "
+"klavye ve bir kumandayla oynamak için Klavye + bir kumanda seçeneğini açın (F1, Kontroller)."
 
 msgctxt "UI_MENU_PADS"
 msgid "Controllers"
@@ -3996,6 +4029,11 @@ msgstr "Oyunu kapat"
 msgctxt "UI_OVERLAY_QUIT_APP"
 msgid "Quit application"
 msgstr "Uygulamadan çık"
+
+#. The in-game overlay: the line under the question "Restart game", before the game closes and starts again
+msgctxt "UI_OVERLAY_RESTART_BODY"
+msgid "Progress since the last save is lost. Settings that apply after a restart take effect."
+msgstr "Son kayıttan bu yana ilerleme kaybolur. Yeniden başlatma gerektiren ayarlar geçerli olur."
 
 #. A card over the page when a mod's link could not be opened in the browser: its title, over the address
 msgctxt "UI_SHELL_URL_TITLE"

@@ -969,6 +969,7 @@ int vk_pipeline_compute_warm(const GfxShader *cs, uint32_t first) {
     if (why) return 0;
     plat_mutex_unlock(&P.lock);
     VkPipeline pipe = compute_create(cs, l, first);
+    pairs_build_returned();
     plat_mutex_lock(&P.lock);
     if (!pipe) return 0;
     if (pipe_find(&k, sizeof k, h)) {   // a dispatch built it while the lock was free

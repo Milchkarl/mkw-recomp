@@ -7,21 +7,26 @@ name) pair (names of at most 24 bytes) at depths 1 to 3 below its RootPane, wher
 layout's top panes. Distinct pairs, not every pane: the game clones some panes at run time (RaceInfo_1 holds a second
 L_ItemWarning_00 in a race, v180p3b-probe5-tall), which must not change the layout's signature.
 
-  hud_layouts.py signatures TREE > recomp/hud-layouts-180.tsv
-      TREE: the names-only pane tree of every layout (one "== NAME WxH" line per layout, then one line per pane:
-      two spaces per depth, type, name, "<parent>", and " part=NAME" for a part pane), dumped on the machine that holds
-      the game; only layout names, root sizes and signatures are written.
+  hud_layouts.py tree GAME.nup > TREE
+      the names-only pane tree of every layout in the package's Layout/*.blarc.zs (one "== NAME WxH" line per layout,
+      then one line per pane: two spaces per depth, type, name, "<parent>", and " part=NAME" for a part pane); it
+      stays on the machine that holds the game
+  hud_layouts.py signatures TREE > recomp/hud-layouts-180.tsv   (1.0.0: recomp/hud-layouts-100.tsv)
+      only layout names, root sizes and signatures are written. Every 1.0.0 layout exists in 1.8.0 (same class); 36
+      have fewer panes (the video chat, the song and sticker panes 1.8.0 added) and so another signature.
   hud_layouts.py header OUT    writes the C header from the signatures and recomp/hud-classes-180.tsv to OUT
                                (generated C stays out of the repo: tools/build/build.py writes build/obj/rt/hud_layouts.h)
   hud_layouts.py check         fails if a layout has no class, is classified twice, or a class is unknown
 """
 
 import re
+import struct
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SIGS = ROOT / "recomp/hud-layouts-180.tsv"
+SIGS_100 = ROOT / "recomp/hud-layouts-100.tsv"  # 1.0.0's: only those that differ from 1.8.0's are added
 CLASSES = ROOT / "recomp/hud-classes-180.tsv"
 CLASS_SET = ("hud", "hud-auto", "menu", "part", "world", "content", "fullscreen", "split")
 M = 2**64 - 1
@@ -48,12 +53,84 @@ def parse_tree(text):
     for lay in layouts.values():
         stack = []
         for i, p in enumerate(lay["panes"]):
-            del stack[p["depth"]:]
+            del stack[p["depth"] :]
             p["kids"] = []
             if stack:
                 lay["panes"][stack[-1]]["kids"].append(i)
             stack.append(i)
     return layouts
+
+
+PANE_TYPES = {
+    b"pan1": "pan",
+    b"pic1": "pic",
+    b"txt1": "txt",
+    b"wnd1": "wnd",
+    b"bnd1": "bnd",
+    b"prt1": "prt",
+    b"ali1": "ali",
+    b"scr1": "scr",
+}
+
+
+def cstr(b):
+    return b.split(b"\0", 1)[0].decode()
+
+
+def sarc_files(d):
+    """The files of a SARC archive (a .blarc), by name."""
+    (hs,) = struct.unpack_from("<H", d, 4)
+    (data,) = struct.unpack_from("<I", d, 0xC)
+    _, fat_hs, count = struct.unpack_from("<4sHH", d, hs)
+    nodes = hs + fat_hs
+    sfnt = nodes + count * 16
+    _, sfnt_hs = struct.unpack_from("<4sH", d, sfnt)
+    out = {}
+    for i in range(count):
+        _, attr, start, end = struct.unpack_from("<IIII", d, nodes + 16 * i)
+        out[cstr(d[sfnt + sfnt_hs + (attr & 0xFFFFFF) * 4 :])] = d[data + start : data + end]
+    return out
+
+
+def bflyt_tree(d):
+    """A .bflyt's root size and its pane lines (the TREE format)."""
+    (hs,) = struct.unpack_from("<H", d, 6)
+    (sections,) = struct.unpack_from("<H", d, 0x10)
+    o, size, lines, stack, last = hs, (0, 0), [], [], None
+    for _ in range(sections):
+        magic, length = struct.unpack_from("<4sI", d, o)
+        if magic == b"lyt1":
+            size = struct.unpack_from("<ff", d, o + 12)
+        elif magic in PANE_TYPES:
+            last, part = cstr(d[o + 12 : o + 36]), ""
+            if magic == b"prt1":  # pane block, property count, magnify x/y, 40-byte properties, the part's name
+                (props,) = struct.unpack_from("<I", d, o + 0x54)
+                part = " part=" + cstr(d[o + 0x60 + props * 40 : o + length])
+            lines.append("  " * len(stack) + f"{PANE_TYPES[magic]} {last} <{stack[-1] if stack else ''}>{part}")
+        elif magic == b"pas1":
+            stack.append(last)
+        elif magic == b"pae1":
+            stack.pop()
+        o += length
+    return size, lines
+
+
+def dump_tree(nup_path):
+    sys.path.insert(0, str(ROOT / "tools/prepare"))
+    from compression import zstd
+
+    from nup import ZSTD_OPTIONS, Nup
+
+    nup = Nup(nup_path)
+    files = nup.files("romfs")
+    for path in sorted(files):
+        if not (path.startswith("Layout/") and path.endswith(".blarc.zs")):
+            continue
+        for name, data in sorted(sarc_files(zstd.decompress(nup.read(files[path]), options=ZSTD_OPTIONS)).items()):
+            if name.endswith(".bflyt"):
+                size, lines = bflyt_tree(data)
+                print(f"== {name.rsplit('/', 1)[-1][:-6]} {int(size[0])}x{int(size[1])}")
+                print("\n".join(lines))
 
 
 def signature(layouts, name):
@@ -91,15 +168,22 @@ def table():
     missing, extra = sorted(set(sigs) - set(classes)), sorted(set(classes) - set(sigs))
     if missing or extra:
         raise SystemExit(f"unclassified layouts {missing}, classes for unknown layouts {extra}")
-    return [(name, sigs[name][0], sigs[name][1], classes[name]) for name in sorted(sigs)]
+    rows = [(name, sigs[name][0], sigs[name][1], classes[name]) for name in sorted(sigs)]
+    for name, size, sig in read_tsv(SIGS_100):
+        if name not in sigs:
+            raise SystemExit(f"{name}: a 1.0.0 layout without a 1.8.0 one (no class)")
+        if int(sig, 16) != sigs[name][1]:
+            rows.append((name, size, int(sig, 16), classes[name]))
+    return rows
 
 
 def header_text():
     rows = table()
     enum = ", ".join("HUD_CLASS_" + c.upper().replace("-", "_") for c in CLASS_SET)
     out = [
-        "// Generated by recomp/hud_layouts.py from recomp/hud-layouts-180.tsv (the 1.8.0 layouts' signatures) and",
-        "// recomp/hud-classes-180.tsv (their reviewed classes) by tools/build/build.py. Do not edit.",
+        "// Generated by recomp/hud_layouts.py from recomp/hud-layouts-180.tsv and hud-layouts-100.tsv (the 1.8.0 and",
+        "// 1.0.0 layouts' signatures) and recomp/hud-classes-180.tsv (their reviewed classes) by tools/build/build.py.",
+        "// Do not edit.",
         "#pragma once",
         "#include <stdint.h>",
         f"enum {{ {enum} }};",
@@ -114,7 +198,9 @@ def header_text():
 
 
 def main(argv):
-    if argv[:1] == ["signatures"] and len(argv) == 2:
+    if argv[:1] == ["tree"] and len(argv) == 2:
+        dump_tree(argv[1])
+    elif argv[:1] == ["signatures"] and len(argv) == 2:
         layouts = parse_tree(Path(argv[1]).read_text())
         print("# layout\troot size\tsignature (recomp/hud_layouts.py signatures)")
         for name in sorted(layouts):

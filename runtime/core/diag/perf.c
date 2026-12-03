@@ -225,7 +225,7 @@ static void perf_gpu_line(uint64_t frame, double interval_ms, double pace_share,
 // MKW_AB_INVERT=1 swaps the blocks (B A A B): a race's stretches are not equally heavy (sl-ab1, 06/11/2026: texture
 // queries, which no switch changed, 8 % more in B), so a run and its inverted twin put each stretch once on each side.
 int rt_ab(void) {
-    static int64_t period = -1;   // us of world clock; 0: off
+    static int64_t period = -1;   // us of the A/B clock (frame_ab_clock_us); 0: off
     static int invert;
     if (period < 0) {
         const char *e = cfg_get("MKW_AB"), *i = cfg_get("MKW_AB_INVERT");
@@ -233,8 +233,8 @@ int rt_ab(void) {
         invert = i && *i && strcmp(i, "0");
         if (period && invert) rt_log("perf: A/B blocks in the order B A A B (MKW_AB_INVERT)");
     }
-    int64_t w = period ? frame_step_world_us() : -1;
-    if (w < 0) return 0;   // before the world clock: A
+    int64_t w = period ? frame_ab_clock_us() : -1;
+    if (w < 0) return 0;   // before the A/B clock: A
     int64_t k = w / period % 4;
     return (k == 1 || k == 2) != invert;
 }

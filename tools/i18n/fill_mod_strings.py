@@ -3707,6 +3707,46 @@ T_WHEEL = {
 
 T.update(T_WHEEL)
 
+# Restart game (discussion #1020): the in-game menus' button and the line under its question
+T_RESTART = {
+    "UI_MENU_RESTART": {
+        "ar": "إعادة تشغيل اللعبة", "ca": "Reinicia el joc", "de": "Spiel neu starten", "es": "Reiniciar el juego",
+        "es-419": "Reiniciar el juego", "eu": "Berrabiarazi jokoa", "fr": "Redémarrer le jeu", "gl": "Reiniciar o xogo",
+        "hi": "गेम फिर से शुरू करें", "id": "Mulai ulang game", "it": "Riavvia il gioco", "ja": "ゲームを再起動",
+        "ko": "게임 다시 시작", "nl": "Spel herstarten", "pl": "Uruchom grę ponownie", "pt": "Reiniciar o jogo",
+        "pt-BR": "Reiniciar o jogo", "ru": "Перезапустить игру", "th": "เริ่มเกมใหม่", "tr": "Oyunu yeniden başlat",
+        "uk": "Перезапустити гру", "vi": "Khởi động lại trò chơi", "zh-Hans": "重新启动游戏", "zh-Hant": "重新啟動遊戲",
+    },
+    "UI_OVERLAY_RESTART_BODY": {
+        "ar": "يضيع التقدم منذ آخر حفظ. تسري الإعدادات التي تنطبق بعد إعادة التشغيل.",
+        "ca": "Es perd el progrés des de l'última partida desada. S'apliquen els ajustos que esperen un reinici.",
+        "de": "Der Fortschritt seit dem letzten Speichern geht verloren. Einstellungen, die einen Neustart brauchen, werden wirksam.",
+        "es": "Se pierde el progreso desde el último guardado. Se aplican los ajustes que esperan un reinicio.",
+        "es-419": "Se pierde el progreso desde el último guardado. Se aplican los ajustes que esperan un reinicio.",
+        "eu": "Azken gordetzetik aurrerako aurrerapena galtzen da. Berrabiaraztea behar duten ezarpenak aplikatzen dira.",
+        "fr": "La progression depuis la dernière sauvegarde est perdue. Les réglages qui attendent un redémarrage s'appliquent.",
+        "gl": "Pérdese o progreso desde o último gardado. Aplícanse os axustes que esperan un reinicio.",
+        "hi": "पिछली बार सेव करने के बाद की प्रगति खो जाएगी। रीस्टार्ट के बाद लागू होने वाली सेटिंग्स लागू होंगी।",
+        "id": "Kemajuan sejak simpanan terakhir hilang. Pengaturan yang berlaku setelah mulai ulang diterapkan.",
+        "it": "I progressi dall'ultimo salvataggio vanno persi. Le impostazioni che richiedono un riavvio diventano attive.",
+        "ja": "最後のセーブ以降の進行状況は失われます。再起動後に反映される設定が適用されます。",
+        "ko": "마지막 저장 이후의 진행 상황은 사라집니다. 다시 시작해야 적용되는 설정이 적용됩니다.",
+        "nl": "Voortgang sinds de laatste keer opslaan gaat verloren. Instellingen die een herstart nodig hebben, worden actief.",
+        "pl": "Postęp od ostatniego zapisu zostanie utracony. Ustawienia wymagające ponownego uruchomienia zaczną działać.",
+        "pt": "O progresso desde o último salvamento perde-se. As definições que esperam um reinício são aplicadas.",
+        "pt-BR": "O progresso desde o último salvamento é perdido. As configurações que precisam de reinício são aplicadas.",
+        "ru": "Прогресс с последнего сохранения будет потерян. Настройки, которым нужен перезапуск, вступят в силу.",
+        "th": "ความคืบหน้าตั้งแต่การบันทึกครั้งล่าสุดจะหายไป การตั้งค่าที่มีผลหลังเริ่มใหม่จะถูกใช้",
+        "tr": "Son kayıttan bu yana ilerleme kaybolur. Yeniden başlatma gerektiren ayarlar geçerli olur.",
+        "uk": "Прогрес з останнього збереження буде втрачено. Налаштування, яким потрібен перезапуск, набудуть чинності.",
+        "vi": "Tiến trình từ lần lưu gần nhất sẽ mất. Các thiết lập cần khởi động lại sẽ được áp dụng.",
+        "zh-Hans": "自上次存档以来的进度将会丢失。需要重新启动才能生效的设置将会生效。",
+        "zh-Hant": "自上次存檔以來的進度將會遺失。需要重新啟動才能生效的設定將會生效。",
+    },
+}
+
+T.update(T_RESTART)
+
 
 def main():
     # catalog.py's own reader and writer: a long English id is wrapped over several lines in the .po, which a

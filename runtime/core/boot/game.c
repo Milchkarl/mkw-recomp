@@ -43,6 +43,27 @@ static _Atomic uint64_t steps;
 // (the race's start in tools/run/race.sh), so both halves measure the same scene.
 int64_t frame_step_world_us(void) { return seqwatch_since_us(); }
 
+// The A/B blocks' clock (perf.c rt_ab): frame_step_world_us when MKW_SEQ_UNTIL is set (our scripts), else from the
+// first frame of the first race. A player's run of a release has no MKW_SEQ_UNTIL: the world clock never started and
+// every frame was A, so MKW_AB=<s> with a switch at "ab" measured nothing (#590).
+int64_t frame_ab_clock_us(void) {
+    static int seq = -1;
+    static _Atomic uint64_t race_t0;
+    if (seq < 0) {
+        const char *u = cfg_get("MKW_SEQ_UNTIL");
+        seq = u && *u;
+    }
+    if (seq) return seqwatch_since_us();
+    uint64_t t0 = atomic_load_explicit(&race_t0, memory_order_acquire);
+    if (!t0) {
+        if (!race_scene_on()) return -1;
+        uint64_t none = 0, now = kern_now_ns();
+        atomic_compare_exchange_strong(&race_t0, &none, now);
+        t0 = atomic_load_explicit(&race_t0, memory_order_acquire);
+    }
+    return (int64_t)((kern_now_ns() - t0) / 1000);
+}
+
 // Game time in 60 Hz ticks whatever MKW_LOGIC_HZ is: the input script, the movie skip and the codec count in them
 // (lhz120, 19/11/2026: the script counted steps of 1/120 s and pressed A at half the game time, skipping the intro).
 uint64_t frame_step_ticks(void) { return atomic_load_explicit(&ticks, memory_order_relaxed); }
@@ -110,7 +131,7 @@ static void speed_note(int interval) {
     }
     sp.frames++;
     if (interval != sp.interval) sp.changes++, sp.interval = interval;
-    if (ab && race_scene_on() && frame_step_world_us() >= 0) {
+    if (ab && race_scene_on() && frame_ab_clock_us() >= 0) {
         int b = rt_ab();
         double dt = (double)(now - sp.prev) / 1e9;
         sp_ab[b].real += dt, sp_ab[b].game += (double)(uint32_t)(clock - sp.clock_prev) / n;

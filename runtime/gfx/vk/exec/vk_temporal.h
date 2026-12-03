@@ -93,6 +93,7 @@ typedef struct {
     uint32_t w, h;
 } VkTmpRes;
 // One FSR 3.1 upscale into out; 0 on failure (logged once).
+extern unsigned vk_tmp_ffx_view;   // the split-screen view of the next vk_tmp_ffx_upscale (0 full screen)
 int vk_tmp_ffx_upscale(VkCommandBuffer cb, const VkTmpRes *color, const VkTmpRes *depth, const VkTmpRes *mv,
                        const VkTmpRes *out, float jx, float jy, int reset, float frame_ms, float znear, float zfar,
                        float fov_y, int hdr, float sharpness);

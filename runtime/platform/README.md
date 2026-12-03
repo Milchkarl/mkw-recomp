@@ -15,6 +15,7 @@
 | `plat_jmp.h`, `win32_jmp.c` | Non-local jumps (a guest thread's exit, a guest longjmp into a live setjmp owner): on Windows our own `plat_setjmp`/`plat_longjmp` instead of ucrtbase's, whose `longjmp` fast-failed with 0xC0000409/0xD at the first thread exit on some Windows 11 machines; glibc's on Linux |
 | `win32_sys.c` | Windows: process, local IPC (named pipes), desktop and libraries |
 | `win32_load.c` | Windows: machine load (CPU, PDH for temperature and GPU) and desktop shortcut |
+| `win32_wer.c` | Windows: the newest crash record Windows Error Reporting kept of `mkw.exe` (Application log, event 1000), copied into the next start's log: a fast fail (0xC0000409) runs no handler of ours |
 | `win32_census.c` | Windows: the C heaps' totals and the census of committed private memory by allocation and heap block size (`MKW_PRIV_LOG`) |
 | `common.c`, `fp_x86.h` | Common parts, including absolute high-resolution pacing deadlines, and x86 floating point control |
 | `mkw.rc`, `mkw.manifest` | `mkw.exe`'s manifest (UTF-8 code page, from totk-pc-recomp); `build.py --target windows` |

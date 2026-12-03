@@ -156,7 +156,11 @@ def build(batch: list[tuple[str, int, str, str]], tmp: Path, tag: str) -> ctypes
     src.write_text(HARNESS % (MEM, fns, ", ".join(f"t{k}" for k in range(len(batch)))))
     subprocess.run(["clang", "-std=gnu11", *CFLAGS, f"-I{ROOT / 'runtime/cpu'}", f"-I{ROOT / 'runtime'}",
                     f"-I{ROOT / 'runtime/core'}", "-o", str(lib), str(src)], check=True)  # fmt: skip
-    return ctypes.CDLL(str(lib))
+    dll = ctypes.CDLL(str(lib))
+    # Without argtypes ctypes passes the Cpu's address as a C int: cut to 32 bits, every case faulted (02/12/2026)
+    dll.run_case.argtypes, dll.run_case.restype = [ctypes.c_int, ctypes.c_void_p], ctypes.c_int
+    dll.cpu_size.restype = ctypes.c_size_t
+    return dll
 
 
 NICE_F32 = [0.0, -0.0, 1.0, -1.0, 0.5, 2.0, 1.5, -3.25, 1e-3, 65504.0, 3.4e38, 1.17549435e-38, 1e-40, float("inf"),

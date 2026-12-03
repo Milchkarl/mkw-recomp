@@ -3,9 +3,11 @@
 Why: a README per folder, updated in the same change that adds, moves or removes something in it, only held once it
 was checked: on 05/11/2026 nine folders had no README, ten READMEs left out files of their folder and the root README
 described the state of five days before. Checks, on the files git tracks (index):
-  1. Every folder has a README.md, except third-party code (a folder with a LICENSE file, and below it).
+  1. Every folder has a README.md, except third-party code (a folder with a LICENSE file, and below it; under
+     third_party/ also when it has a README of ours).
   2. That README names each file and subfolder of its folder: by name, by a backticked glob (`*_spv.h`) or as `dir/`;
-     and a folder with subfolders has no other files than its README and licences (the root and .github/ aside).
+     and a folder with subfolders has no other files than its README and licences (the root, .github/ and a vendored
+     tree under third_party/ aside).
   3. Every relative link `[x](path)` of a .md points to a file that exists.
   4. The progress bars of README.md (progress.py), when it has them, are the generated ones (cog).
   5. A commit that touches the shader translator (sm86/) carries the measurements behind those bars: with build/spirv
@@ -57,7 +59,9 @@ def exempt(folder: str, children: dict[str, set[str]]) -> bool:
         return True
     for anc in [p, *p.parents]:
         names = children.get(str(anc) if str(anc) != "." else "", set())
-        if "README.md" not in names and any(n.startswith("LICENSE") for n in names):
+        # under third_party/ a vendored tree keeps its LICENSE and may also carry our README of what it took
+        ours = "README.md" in names and anc.parts[:1] != ("third_party",)
+        if not ours and any(n.startswith("LICENSE") for n in names):
             return True
     return False
 
@@ -90,6 +94,8 @@ def loose_files(folder: str, names: set[str]) -> list[str]:
     tools/analisis/, runtime/shaders/...) had files next to their subfolders, the rule written and never checked."""
     if not folder or folder.startswith(".github") or not any(n.endswith("/") for n in names):
         return []
+    if folder.startswith("third_party/") and any(n.startswith("LICENSE") for n in names):
+        return []   # a vendored tree keeps its upstream layout
     loose = sorted(n for n in names if not n.endswith("/") and n != "README.md" and not n.startswith("LICENSE"))
     if not loose:
         return []

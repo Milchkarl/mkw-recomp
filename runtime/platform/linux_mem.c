@@ -617,7 +617,7 @@ void plat_crash_hook(void (*fn)(const PlatCrash *c)) {
 
 int plat_shadow_stack(unsigned *flags) { (void)flags; return -1; }
 
-void plat_reexec(void) {
+int plat_start_again(void) {
     static char args[16384];
     char *argv[256];
     int argc = 0;
@@ -630,7 +630,15 @@ void plat_reexec(void) {
     fflush(stdout);
     fflush(stderr);
     execv("/proc/self/exe", argv);
-    fprintf(stderr, "FATAL: re-running the process failed (%s)\n", strerror(errno));
+    fprintf(stderr, "re-running the process failed (%s)\n", strerror(errno));
+    return -1;
+}
+
+void plat_wait_process(uint32_t pid, uint32_t timeout_ms) { (void)pid, (void)timeout_ms; }
+
+void plat_reexec(void) {
+    plat_start_again();
+    fprintf(stderr, "FATAL: re-running the process failed\n");
     _exit(70);
 }
 

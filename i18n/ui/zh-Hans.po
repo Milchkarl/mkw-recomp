@@ -276,6 +276,12 @@ msgctxt "UI_MENU_QUIT"
 msgid "Quit game"
 msgstr "退出游戏"
 
+#. The in-game menu: the button that ends the game as Quit game does and starts it again at once, so settings
+#. read at start apply
+msgctxt "UI_MENU_RESTART"
+msgid "Restart game"
+msgstr "重新启动游戏"
+
 msgctxt "UI_MENU_ON"
 msgid "On"
 msgstr "ON"
@@ -1001,6 +1007,16 @@ msgctxt "UI_MENU_JOYCON_COMBINE"
 msgid "Join left and right Joy-Con"
 msgstr "合并左右 Joy-Con"
 
+msgctxt "UI_MENU_PAD_P2"
+msgid "Keyboard + one controller"
+msgstr "键盘 + 一个手柄"
+
+msgctxt "UI_MENU_PAD_P2_DESC"
+msgid ""
+"On: the keyboard is player 1 and the first controller is player 2, so two players need only one "
+"controller. Off: the first controller is player 1 too."
+msgstr "开：键盘是玩家 1，第一个手柄是玩家 2，两名玩家只需一个手柄。关：第一个手柄也是玩家 1。"
+
 msgctxt "UI_MENU_JOYCON_COMBINE_DESC"
 msgid ""
 "On: a left and a right Joy-Con paired together act as one controller. Off: each Joy-Con stays its "
@@ -1082,6 +1098,16 @@ msgid ""
 msgstr ""
 "注意:如果使用 Guide 键,请关闭 Steam 中的 'Guide button focuses Steam'(设置 -> 控制器 -> 高级设置)。\n\n在 Windows 上,另请关闭 "
 "'Allow your controller to open Game Bar'(设置 -> 游戏 -> Game Bar)。"
+
+msgctxt "UI_MENU_MENU_TOUCHPAD"
+msgid "Touchpad opens the menu"
+msgstr "触摸板打开菜单"
+
+msgctxt "UI_MENU_MENU_TOUCHPAD_DESC"
+msgid ""
+"On: pressing the touchpad of a DualShock 4 or DualSense opens or closes this menu. Off: the "
+"touchpad does nothing."
+msgstr "开：按下 DualShock 4 或 DualSense 的触摸板可打开或关闭此菜单。关：触摸板不起作用。"
 
 msgctxt "UI_MENU_WHEEL"
 msgid "Racing wheel"
@@ -1494,8 +1520,10 @@ msgstr "%s 与 %s 已互换"
 
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_NOTICE_PADS_MISSING"
-msgid "%d players need a controller each: %d connected. The keyboard only counts for player 1."
-msgstr "%d 名玩家各需要一个手柄：当前已连接 %d 个。键盘只算作玩家 1。"
+msgid ""
+"%d players need a controller each: %d connected. The keyboard only counts for player 1: to play "
+"with it and one controller, turn on Keyboard + one controller (F1, Controls)."
+msgstr "%d 名玩家各需一个手柄：已连接 %d 个。键盘只算玩家 1：要用键盘和一个手柄游玩，请打开“键盘 + 一个手柄”（F1，操作）。"
 
 msgctxt "UI_MENU_PADS"
 msgid "Controllers"
@@ -3773,6 +3801,11 @@ msgstr "关闭游戏"
 msgctxt "UI_OVERLAY_QUIT_APP"
 msgid "Quit application"
 msgstr "退出应用程序"
+
+#. The in-game overlay: the line under the question "Restart game", before the game closes and starts again
+msgctxt "UI_OVERLAY_RESTART_BODY"
+msgid "Progress since the last save is lost. Settings that apply after a restart take effect."
+msgstr "自上次存档以来的进度将会丢失。需要重新启动才能生效的设置将会生效。"
 
 #. A card over the page when a mod's link could not be opened in the browser: its title, over the address
 msgctxt "UI_SHELL_URL_TITLE"

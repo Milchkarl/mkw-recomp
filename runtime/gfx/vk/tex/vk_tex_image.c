@@ -476,12 +476,22 @@ static VmaPool rt_pool(VkCtx *c, uint32_t type) {
         const char *e = cfg_get("MKW_VK_RT_RESERVE");
         uint64_t mib = e && *e ? strtoull(e, NULL, 10) : vk_default_rt_reserve_mib(heap_mib);
         rt_blocks = (int)((mib + (RT_BLOCK >> 20) - 1) / (RT_BLOCK >> 20));
-        rt_log("vk: render target reserve: %d blocks of %llu MiB (heap budget %llu MiB; MKW_VK_RT_RESERVE)", rt_blocks,
-               (unsigned long long)(RT_BLOCK >> 20), (unsigned long long)heap_mib);
+        rt_log("vk: render target reserve: %d blocks of %llu MiB, %s (heap budget %llu MiB; MKW_VK_RT_RESERVE)",
+               rt_blocks, (unsigned long long)(RT_BLOCK >> 20),
+               c->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? "made as targets ask" : "made at start",
+               (unsigned long long)heap_mib);
     }
     VmaPool p = rt_pools[type];
     if (!p && rt_blocks > 0) {
-        VmaPoolCreateInfo pi = {.memoryTypeIndex = type, .blockSize = RT_BLOCK, .minBlockCount = (size_t)rt_blocks};
+        // A discrete GPU's VRAM is not cut up under MKW_GPU_MEM_LIMIT the way an integrated GPU's capped heap is: its
+        // reserve grows block by block as targets ask, up to the same size, instead of being taken at start. Taken
+        // whole, a GTX 1050 Ti's 224 MiB sat mostly idle and its tile slots stopped at 9193 instead of 12265 when the
+        // 4 GB filled: the ground of a race replay black (build/cap/race 0.308 against the game's image; 0.094 with
+        // MKW_VK_RT_RESERVE=0, fs986 and rt0, 02/12/2026).
+        int discrete = c->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
+        VmaPoolCreateInfo pi = {.memoryTypeIndex = type, .blockSize = RT_BLOCK,
+                                .minBlockCount = discrete ? 0 : (size_t)rt_blocks,
+                                .maxBlockCount = discrete ? (size_t)rt_blocks : 0};
         if (vmaCreatePool(c->vma, &pi, &p) != VK_SUCCESS) {
             rt_log("vk: render target reserve: no pool in memory type %u", type);
             p = NULL, rt_blocks = 0;

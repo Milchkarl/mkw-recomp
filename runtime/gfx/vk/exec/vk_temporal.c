@@ -227,6 +227,23 @@ static int ngx_wanted(void) {
     return w;
 }
 
+#ifndef _WIN32
+// Where DLSS's model is looked for on Linux: [0] the game folder (cfg_game_dir: where the menu downloads it, as the
+// AppImage's own folder is read-only), [1] the program's folder (a model copied beside mkw by hand)
+static const char *const *ngx_dirs(void) {
+    static char game[PATH_MAX], exe[PATH_MAX];
+    static const char *dirs[2] = {game, exe};
+    if (!*exe) {
+        snprintf(game, sizeof game, "%s/", cfg_game_dir());
+        ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+        while (n > 0 && exe[n - 1] != '/') n--;
+        if (n > 0) exe[n] = 0;
+        else snprintf(exe, sizeof exe, "./");
+    }
+    return dirs;
+}
+#endif
+
 static int core_load(void) {
     if (N.tried) return N.loaded;
     N.tried = 1;
@@ -295,25 +312,25 @@ int vk_tmp_engine_usable(void) {
     if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) return 1;
     rt_log("temporal: no %s: DLSS unavailable", path);
 #else
-    // libnvidia-ngx-dlss.so.<version> as NVIDIA ships it, or renamed without the version, next to mkw (where ngx_init
-    // points NGX), else the driver's own copy
-    char dir[PATH_MAX] = "";
-    ssize_t n = readlink("/proc/self/exe", dir, sizeof dir - 1);
-    while (n > 0 && dir[n - 1] != '/') n--;
-    dir[n > 0 ? n : 0] = 0;
-    DIR *d = opendir(n > 0 ? dir : ".");
-    for (struct dirent *e; d && (e = readdir(d));)
-        if (!strncmp(e->d_name, "libnvidia-ngx-dlss.so", 21) && (!e->d_name[21] || e->d_name[21] == '.')) {
-            closedir(d);
-            return 1;
-        }
-    if (d) closedir(d);
+    // libnvidia-ngx-dlss.so.<version> as NVIDIA ships it, or renamed without the version, in the game folder (where
+    // the menu downloads it: the AppImage's own folder is read-only) or next to mkw (both handed to NGX by ngx_init),
+    // else the driver's own copy
+    for (int k = 0; k < 2; k++) {
+        const char *dir = ngx_dirs()[k];
+        DIR *d = *dir ? opendir(dir) : NULL;
+        for (struct dirent *e; d && (e = readdir(d));)
+            if (!strncmp(e->d_name, "libnvidia-ngx-dlss.so", 21) && (!e->d_name[21] || e->d_name[21] == '.')) {
+                closedir(d);
+                return 1;
+            }
+        if (d) closedir(d);
+    }
     static const char *const sys[] = {"/usr/lib/libnvidia-ngx-dlss.so",
                                       "/usr/lib/x86_64-linux-gnu/libnvidia-ngx-dlss.so"};
     for (size_t i = 0; i < sizeof sys / sizeof *sys; i++)
         if (!access(sys[i], R_OK)) return 1;
-    rt_log("temporal: no libnvidia-ngx-dlss.so next to %smkw: DLSS unavailable (NVIDIA's DLSS repository, "
-           "lib/Linux_x86_64/rel)", dir);
+    rt_log("temporal: no libnvidia-ngx-dlss.so in %s or %s: DLSS unavailable (turning DLSS on in the menu downloads it; "
+           "NVIDIA's DLSS repository, lib/Linux_x86_64/rel)", ngx_dirs()[0], ngx_dirs()[1]);
 #endif
     return 0;
 }
@@ -457,24 +474,19 @@ static void ngx_init(void) {
     while (len && wdir[len - 1] != L'\\') len--;
     wdir[len] = 0;
 #else
-    char dir[PATH_MAX] = ".";
-    ssize_t dlen = readlink("/proc/self/exe", dir, sizeof dir - 1);
-    if (dlen > 0) {
-        dir[dlen] = 0;
-        while (dlen && dir[dlen - 1] != '/') dlen--;
-        dir[dlen] = 0;
-    }
-    static wchar_t wdir[PATH_MAX];
-    static const wchar_t *wpaths[1];
-    mbstowcs(wdir, dir, PATH_MAX - 1);
-    wdir[PATH_MAX - 1] = 0;
-    wpaths[0] = wdir;
+    // the game folder first (NGX's own data and the downloaded model), then the program's
+    static wchar_t wdir[PATH_MAX], wexe[PATH_MAX];
+    static const wchar_t *wpaths[2];
+    mbstowcs(wdir, ngx_dirs()[0], PATH_MAX - 1);
+    mbstowcs(wexe, ngx_dirs()[1], PATH_MAX - 1);
+    wdir[PATH_MAX - 1] = wexe[PATH_MAX - 1] = 0;
+    wpaths[0] = wdir, wpaths[1] = wexe;
 #endif
     const VkCtx *c = vk_ctx();
     static NgxCommonInfo ci;
     const char *lg = cfg_get("MKW_NGX_LOG");
 #ifndef _WIN32
-    ci.paths = wpaths, ci.npaths = 1;
+    ci.paths = wpaths, ci.npaths = 2;
 #endif
     ci.log = ngx_log, ci.min_level = 1, ci.other_sinks_off = 1;
     if (lg && atoi(lg) > 0) ngx_log_print = 1, ci.min_level = atoi(lg) > 1 ? 2 : 1, ci.other_sinks_off = 0;
@@ -698,6 +710,14 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
 static void trace_hash(const char *what, uint64_t h, const VkExec *ex);
 static unsigned split_views;   // position in the game's sequence of per-view upscales, reset at present
 static int split_target(const Img *in, Img *out);
+unsigned vk_tmp_ffx_view;
+// FSR 3.1 in split screen: the built-in FidelityFX SDK keeps a context per view (vk_tmp_fsr3_sdk.cpp); AMD's
+// Windows DLL path keeps them by size only, which would mix the views' histories, so it stays full-screen only there.
+#ifdef _WIN32
+#define FSR_SPLIT 0
+#else
+#define FSR_SPLIT 1
+#endif
 
 int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     int jit = 0;
@@ -746,6 +766,21 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     // the screen target, and the upscaler takes its place; else the upscale dispatch comes after it.
     Img pre;
     if (!img_of(ex, ex->tex[1][0], &pre)) return 1;
+    {   // MKW_TEMPORAL_SIZES=1 (diagnosis): each new SMAA blend shape, once
+        static int on = -1, n;
+        static uint32_t seen[16][4];
+        if (on < 0) on = cfg_get("MKW_TEMPORAL_SIZES") && atoi(cfg_get("MKW_TEMPORAL_SIZES")) > 0;
+        uint32_t cw = ex->color[0].image ? ex->color[0].width : 0, ch = ex->color[0].image ? ex->color[0].height : 0;
+        int k = 0;
+        while (on && k < n && !(seen[k][0] == pre.w && seen[k][1] == pre.h && seen[k][2] == cw && seen[k][3] == ch)) k++;
+        if (on && k == n && n < 16) {
+            seen[n][0] = pre.w, seen[n][1] = pre.h, seen[n][2] = cw, seen[n][3] = ch, n++;
+            rt_log("temporal: SMAA blend %ux%u into %ux%u at frame %llu, viewport %.0f,%.0f %.0fx%.0f, camera %d, done %d, "
+                   "split views %u, game upscale %ux%u", pre.w, pre.h, cw, ch, (unsigned long long)T.frame,
+                   ex->has_vp ? ex->vp[0][0] : -1.f, ex->has_vp ? ex->vp[0][1] : -1.f, ex->has_vp ? ex->vp[0][2] : -1.f,
+                   ex->has_vp ? ex->vp[0][3] : -1.f, T.cam_ok, T.done, split_views, T.up_w, T.up_h);
+        }
+    }
     T.pre = pre;
     T.smaa_out = ex->color[0].image;   // the upscale dispatch reads it (vk_tmp_dispatch)
     if (T.engine == VK_TMP_OFF) return 1;
@@ -810,8 +845,20 @@ int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs) {
     if (!img_of(ex, ex->tex[NVN_STAGE_CS][0], &in) || in.image != T.smaa_out) return 0;
     T.smaa_out = VK_NULL_HANDLE;
     if (!img_of(ex, ex->img[NVN_STAGE_CS][1], &out) || out.w <= in.w || out.h <= in.h) return 0;
+    {   // MKW_TEMPORAL_SIZES=1 (diagnosis): each new pair of the game's upscale sizes, once
+        static int on = -1, n;
+        static uint32_t seen[16][4];
+        if (on < 0) on = cfg_get("MKW_TEMPORAL_SIZES") && atoi(cfg_get("MKW_TEMPORAL_SIZES")) > 0;
+        int k = 0;
+        while (on && k < n && !(seen[k][0] == in.w && seen[k][1] == in.h && seen[k][2] == out.w && seen[k][3] == out.h)) k++;
+        if (on && k == n && n < 16) {
+            seen[n][0] = in.w, seen[n][1] = in.h, seen[n][2] = out.w, seen[n][3] = out.h, n++;
+            rt_log("temporal: the game's upscale %ux%u -> %ux%u at frame %llu (split views so far %u)", in.w, in.h, out.w,
+                   out.h, (unsigned long long)T.frame, split_views);
+        }
+    }
     T.upscale_frame = T.frame, T.up_w = out.w, T.up_h = out.h;
-    int split = T.engine == VK_TMP_DLSS && split_views < 4 && split_target(&in, &out);
+    int split = (T.engine == VK_TMP_DLSS || (FSR_SPLIT && T.engine == VK_TMP_FSR3)) && split_views < 4 && split_target(&in, &out);
     if (T.done && !split) return plain_scale(ex, &in, &out);   // the blend took it before the dispatch was known
     if (T.engine == VK_TMP_OFF) return plain_scale(ex, &in, &out);
     uint64_t hh = spv_hash(cs);
@@ -1276,8 +1323,9 @@ static int split_target(const Img *in, Img *out) {
     // Three/four-player views share the full-size upscale image, with one dispatch per quadrant.
     // At 1080p quality each dispatch takes 640x360 to 960x540, not to the whole 1920x1080 allocation.
     unsigned pm = (unsigned)romfs_resolution_scene_permille();
+    if (!pm || pm >= 1000) return 0;
     uint32_t w = out->w / 2, h = out->h / 2;
-    if (!pm || pm >= 1000 || in->w >= w || in->h >= h) return 0;
+    if (in->w >= w || in->h >= h) return 0;   // (two players: the game draws their race with neither SMAA nor an upscale)
     int dw = (int)in->w - (int)((w * pm + 500) / 1000);
     int dh = (int)in->h - (int)((h * pm + 500) / 1000);
     if (abs(dw) > 8 || abs(dh) > 8) return 0;
@@ -1645,6 +1693,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
     } else if (T.engine == VK_TMP_FSR3) {
         VkTmpRes rc = {color->image, color->format, w, h}, rz = {Z->img, VK_FORMAT_R32_SFLOAT, w, h},
                  rm = {MV->img, VK_FORMAT_R16G16_SFLOAT, w, h}, ro = {R.outimg.img, of, uw, uh};
+        vk_tmp_ffx_view = view;
         ok = vk_tmp_ffx_upscale(cb, &rc, &rz, &rm, &ro, jx, jy, T.reset, frame_ms, znear, zfar, fov, hdr, T.sharp);
         if (!ok && T.fails++ < 4) rt_log("temporal: FSR 3.1 upscale failed");
     }

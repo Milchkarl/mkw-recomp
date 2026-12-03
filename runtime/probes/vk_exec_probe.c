@@ -658,6 +658,15 @@ static int test_mirror(const GfxBackend *b, uint8_t *guest, int *bytes) {
     CHECK(vk_mem_mirror_probe((uint64_t)(uintptr_t)m), "the pool got no VRAM mirror");
     static _Alignas(8) uint8_t stream[1024];
     uint64_t a = (uint64_t)(uintptr_t)m;
+    // The pool's 2 MiB region frozen read-only (mem_freeze, as MKW_FREEZE_IDLE does to idle regions) before the first
+    // submission, so the fence's write-back, the merge's compute pass (MKW_MIRROR_MERGE), stores into protected pages of
+    // an imported pool: the game's writes into pools are shader stores, which --probe-vkmem's frozen-import copies do
+    // not cover. Frozen only after the first-use copy took the pool's bytes, as an idle region is; pool_init's mem_thaw
+    // holds the region writable for FRZ_HOLD_MS (5 s) first.
+    uint64_t fr = a & ~0x1fffffull, t0 = plat_now_ms();
+    while (!mem_freeze(fr) && plat_now_ms() - t0 < 6000) plat_sleep_ms(20);
+    CHECK(mem_frozen(fr), "the mirror pool's region at %#llx could not be frozen in %llu ms", (unsigned long long)fr,
+          (unsigned long long)(plat_now_ms() - t0));
     // 1: B2B in the mirror after its first-use copy, and a fill; both written back.
     uint8_t *p = put(stream, OP_BEGIN, NULL, 0);
     const p_copy_b2b c1 = {a, a + 0x1000, 4096};
@@ -665,6 +674,9 @@ static int test_mirror(const GfxBackend *b, uint8_t *guest, int *bytes) {
     p = put(p, OP_COPY_B2B, &c1, sizeof c1);
     p = put(p, OP_CLEAR_BUF, &f1, sizeof f1);
     CHECK(xf_submit(b, stream, p), "fence_wait of the first mirror submission timed out");
+    CHECK(mem_frozen(fr), "the first submission's write-back thawed the frozen region");
+    printf("probe-vkexec: the fence's write-back stored into a frozen imported region (frozen after %llu ms)\n",
+           (unsigned long long)(plat_now_ms() - t0));
     for (int i = 0; i < 4096; i++) CHECK(m[0x1000 + i] == m[i], "mirror B2B byte %d is %02x, expected %02x", i, m[0x1000 + i], m[i]);
     for (int i = 0; i < 0x800; i++) CHECK(m[0x2000 + i] == 0x5a, "mirror fill byte %d is %02x", i, m[0x2000 + i]);
     for (int i = 0x800; i < 0x1000; i++) CHECK(m[0x2000 + i] == 0xEE, "byte %#x past the mirror fill is %02x", i, m[0x2000 + i]);

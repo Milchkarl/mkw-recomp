@@ -29,7 +29,8 @@ void plat_thread_join(PlatThread *t);     // waits for fn to return, then frees 
 int plat_thread_join_ns(PlatThread *t, uint64_t ns);
 void plat_thread_detach(PlatThread *t);   // frees t; the thread runs on
 // Restricts t (NULL: the calling thread) to the logical processors in mask (bit n = processor n of the first group).
-// Returns the previous mask, 0 on failure.
+// Returns the previous mask, 0 on failure. The mask may name processors plat_process_affinity keeps the rest of the
+// process off: the calling thread right after it on Linux, at any time on Windows (CPU sets, win32.c).
 uint64_t plat_thread_affinity(PlatThread *t, uint64_t mask);
 uint32_t plat_cpu_count(void);            // logical processors
 uint64_t plat_thread_cpu_ns(uint32_t tid);  // CPU time of the thread with id tid (plat_thread_id) so far; 0 unknown
@@ -47,7 +48,7 @@ int plat_process_affinity(uint64_t mask);   // every thread of the process to th
 // Called by a thread doing background work (pipeline builds, prewarming, video decoding): plat_process_affinity leaves
 // it, and the threads it starts with plat_thread_new, on every processor the process had at start, so a hybrid CPU's
 // efficiency cores keep that work while the frame's threads stay on the fast ones (vk_backend.c replay_core). Linux
-// only; on Windows the process mask bounds every thread, so it does nothing there.
+// only; on Windows it does nothing, and those threads stay where plat_process_affinity puts the process.
 void plat_thread_background(void);
 
 // Interrupting a thread (kernel.c's asynchronous preemption). A thread makes its own handle; another thread stops it
@@ -294,6 +295,12 @@ _Noreturn void plat_reexec(void);
 // The same, for a caller that goes on after the new process: on Windows it waits for it and returns its exit code; on
 // Linux this process becomes it, as with plat_reexec, and nothing returns.
 int plat_run_again(void);
+// Starts this program again with the same arguments without waiting for it: on Windows a new process, and 0 once it
+// started; on Linux this process becomes it (nothing returns). -1 when it could not start (the error is on stderr).
+int plat_start_again(void);
+// Waits until the process pid has ended, at most timeout_ms (Windows: plat_start_again's new process waits for the one
+// that started it, which still holds the profile's lock and its GPU memory). Nothing on Linux, where nobody needs it.
+void plat_wait_process(uint32_t pid, uint32_t timeout_ms);
 // Before plat_reexec in a process that had the game running (Linux): the files it has open besides stdin, stdout and
 // stderr close when the new program replaces it, and the calling thread is on the processors the process started
 // with again (plat_process_affinity), so the start screen inherits no window, lock, socket or processor choice of
@@ -313,8 +320,14 @@ typedef struct {
     const char *module;        // where rip is: "mkw", "mkwgame", "no module" (offset is then rip) or, from the
                                // unhandled-exception filter, another module's file name ("nvoglv64.dll"); NULL: mkw
     uintptr_t ret;             // rip in no module: the word at rsp, the caller's return address after a wild call
+    char thread[48];           // the faulting thread's name ("" when unnamed or not known here; Windows fills it)
+    char host_stack[400];      // its callers as "module+0xoffset" from the fault on (Windows; "" elsewhere)
 } PlatCrash;
 void plat_crash_hook(void (*fn)(const PlatCrash *c));
+// The newest crash Windows Error Reporting logged of the program exe_name ("mkw.exe") in the last max_age_hours, as
+// "YYYY-MM-DDTHH:MM:SS UTC: exception 0x<code> in <module>+0x<offset>": what a fast fail that no handler of ours saw
+// left (win32_wer.c). 0 when there is none, and always on Linux.
+int plat_last_crash_record(const char *exe_name, unsigned max_age_hours, char *out, size_t cap);
 // Runs fn(arg) on this thread and returns 1. If a fault of the kinds above except a stack overflow happens inside it,
 // in any module, and no memory hook takes it, fn is abandoned where it faulted and this returns 0 with the fault in
 // *why (module: "mkw", "mkwgame", "no module" or "plugin" for any other library): for code of a plugin's that must

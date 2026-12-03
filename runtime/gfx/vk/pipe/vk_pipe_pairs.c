@@ -27,13 +27,24 @@
 #define PAIR_CS 2u              // PairRec.flags: vs holds a compute program, fs is none (pipeline_pairs.py)
 #define JOB_CS (-1)             // PairJob.kind of a compute pipeline (vk_pipeline_compute_warm)
 #define PAIRS_STALL_MS 20000u   // as PREWARM_STALL_MS: this long without a library finished and the boot goes on
+// The setup's warm step (mkw --prewarm) waits longer, but not for ever: on AMD's Windows driver 127-136 libraries of a
+// copy never finished (#1031 #1041 #977: 13558 of 13685 for 940 s, 628 of 764), and the setup sat at "warm" until the
+// player closed it.
+#define PAIRS_STALL_SETUP_MS 300000u
 
 typedef struct { char magic[8]; uint32_t version, count; } PairsHeader;
 typedef struct { uint8_t vs[32], fs[32]; uint32_t flags; } PairRec;
 typedef struct { int kind; Lib *b; Layout *l; VkPipeState s; GKey k; const GfxShader *cs; uint32_t first; } PairJob;
 
 // finished: every library built, no thread left reading SPIR-V (vk_pipeline_prewarm releases it then)
-static struct { PairJob *j; size_t n; volatile int64_t next, done, cs_failed; int no_stall, finished, low; } PJ;
+// stalled: the wait gave up; the threads still inside the driver leave the rest of the queue (built as the game draws)
+static struct {
+    PairJob *j;
+    size_t n;
+    volatile int64_t next, done, cs_failed;
+    int no_stall, finished, low;
+    volatile int stalled;
+} PJ;
 
 // The alpha test functions the game draws with (pipeline_pairs.py: GREATER and GEQUAL in every recorded pipeline with
 // the test on), as GKey.alpha_func: VkCompareOp + 1. The reference is no part of a pipeline (spirv_alpha_test).
@@ -55,13 +66,30 @@ static int pairs_low_ram(void) {
     return 1;
 }
 
+static _Thread_local int pairs_thread;   // this thread is a pairs prewarm worker
+
+void pairs_build_returned(void) {
+    if (pairs_thread && __atomic_load_n(&PJ.stalled, __ATOMIC_ACQUIRE)) plat_thread_priority(PLAT_PRIO_NORMAL);
+}
+
 static void pairs_worker(void *arg) {
     plat_thread_background();   // off the frame's fast cores (MKW_FAST_CORES)
     (void)arg;
+    pairs_thread = 1;
+    // MKW_PAIRS_HANG_TEST=1 (diagnosis): each thread stays for ever in its first job, as AMD's Windows compiler did on
+    // #1031 #1041, to check the stall path off that driver (with MKW_PAIRS_STALL_MS)
+    const char *hang = cfg_get("MKW_PAIRS_HANG_TEST");
+    if (hang && atoi(hang) > 0)
+        for (;;) plat_sleep_ms(1000);
     gfx_shader_spirv_quiet(1);   // not a draw's use: the SPIR-V may be released after the prewarm
     plat_mutex_lock(&P.lock);
     for (int64_t i; (i = plat_inc64(&PJ.next) - 1) < (int64_t)PJ.n;) {
         PairJob *j = &PJ.j[i];
+        if (__atomic_load_n(&PJ.stalled, __ATOMIC_ACQUIRE)) {   // the boot went on without these: left to the draws
+            if (j->kind != JOB_CS && j->b->building && !j->b->job) lib_drop(j->b);
+            plat_inc64(&PJ.done);
+            continue;
+        }
         if (j->kind == JOB_CS) {
             if (!vk_pipeline_compute_warm(j->cs, j->first)) plat_inc64(&PJ.cs_failed);   // releases P.lock
         } else if (j->b->building && !j->b->job) {
@@ -313,7 +341,14 @@ void pairs_prewarm(void) {
         if ((t[nt] = plat_thread_new(pairs_worker, NULL, "pairs prewarm"))) nt++;
     if (!nt) pairs_worker(NULL);
     // A driver that takes minutes for one library (issue #36, AMD on Windows) must not hold the start: after
-    // PAIRS_STALL_MS without one finished the rest is left to these threads and the game goes on.
+    // PAIRS_STALL_MS without one finished the game goes on. The threads still in the driver drop to the lowest
+    // priority and take no more jobs: on #1031 (Ryzen 7 5700G, 16 of these threads) they kept every core and the game
+    // ran at 0.02x after the stall (#734: Meteor Lake on Linux, 14 threads, 4 fps). Back from the driver each takes
+    // its normal priority again before P.lock (pairs_build_returned). On Linux the lowering needs the right to raise
+    // it again (platform.h) and is skipped without it: there the dropped queue is what frees the cores.
+    unsigned limit = PJ.no_stall ? PAIRS_STALL_SETUP_MS : PAIRS_STALL_MS;
+    const char *sl = cfg_get("MKW_PAIRS_STALL_MS");   // diagnosis: another limit, for the boot and the setup alike
+    if (sl && atoi(sl) > 0) limit = (unsigned)atoi(sl);
     int64_t last = 0;
     double last_t = (double)plat_now_ns() / 1e6;
     int stalled = 0, i = 0;
@@ -322,14 +357,16 @@ void pairs_prewarm(void) {
             double now = (double)plat_now_ns() / 1e6;
             if (PJ.done != last) last = PJ.done, last_t = now;
             rt_log("vk_pipeline: pairs prewarm: %lld of %zu shader libraries, %.0f ms", (long long)PJ.done, nj, now - t1);
-            if ((stalled = !PJ.no_stall && now - last_t >= PAIRS_STALL_MS)) break;
+            if ((stalled = now - last_t >= limit)) break;
         }
     gfx_shader_spirv_quiet(0);
     PJ.finished = !stalled;
     if (stalled) {
-        for (i--; i < nt; i++) plat_thread_detach(t[i]);
-        rt_log("vk_pipeline: pairs prewarm: no library finished in %u ms; the game starts, %lld of %zu still building",
-               PAIRS_STALL_MS, (long long)(nj - (size_t)PJ.done), nj);
+        __atomic_store_n(&PJ.stalled, 1, __ATOMIC_RELEASE);
+        for (i--; i < nt; i++) plat_thread_set_priority(t[i], PLAT_PRIO_IDLE), plat_thread_detach(t[i]);
+        rt_log("vk_pipeline: pairs prewarm: no library finished in %u ms; %s, %lld of %zu left to the game's draws "
+               "(the threads still in the driver at idle priority)", limit, PJ.no_stall ? "the setup goes on" :
+               "the game starts", (long long)(nj - (size_t)PJ.done), nj);
     } else {
         free(jobs);
     }
@@ -348,13 +385,19 @@ void pairs_release(void) {
 }
 
 // mkw --prewarm: the boot's prewarm without the game, for the setup's warm step: every library and recorded pipeline
-// built into the driver's caches and pipeline-cache.bin, so the player's first start only loads them. No stall rule:
-// nothing waits here but the setup. 0 when the device came up.
+// built into the driver's caches and pipeline-cache.bin, so the player's first start only loads them. Its stall rule is
+// PAIRS_STALL_SETUP_MS: nothing waits here but the setup. 0 when the device came up.
 int vk_pipeline_prewarm_main(void) {
     PJ.no_stall = 1;
     vk_pipeline_async_enable();
     vk_pipeline_prewarm();
     int ok = P.ready;
+    if (ok && __atomic_load_n(&PJ.stalled, __ATOMIC_ACQUIRE)) {
+        // Threads are still inside the driver's compiler: the device is not torn down under them, the process ends
+        vk_pipeline_save();
+        rt_log("vk_pipeline: --prewarm done; the libraries the driver did not finish are built as the game draws");
+        plat_exit(0);
+    }
     vk_pipeline_shutdown();
     rt_log("vk_pipeline: --prewarm %s", ok ? "done" : "failed: no Vulkan device");
     return ok ? 0 : 1;

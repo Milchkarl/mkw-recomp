@@ -333,6 +333,9 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     objects (the PE linker resolves in order: clang's profile runtime of --pgo gen on Windows)."""
     libs = " ".join([*(ld_libs or []), *target.link_libs])
     inc = " ".join(f"-I{d}" for d in sorted({RUNTIME} | {p.parent for p in RUNTIME.rglob("*.h")}))
+    # the FidelityFX SDK's FSR 3 upscaler built into the Linux runtime (runtime/gfx/vk/exec/vk_ffxsdk_*.cpp)
+    ffx = ROOT / "third_party/FidelityFX"
+    inc += "".join(f" -I{ffx / d}" for d in ("sdk/include", "sdk/src/shared", "sdk/src/backends/shared", "spirv"))
     gen_inc = f"-I{gen}" if gen else ""  # --runtime-only has no generated C (it wrote -INone)
     gid = f'-DRT_GAME_ID=\\"{game_id()}\\"'
     pic = ["-fPIC"] if dist and target is LINUX else []

@@ -321,11 +321,12 @@ static void test_apply_sets(uint64_t frame) {
 }
 
 
-// ---- the window: title, tabs (L / R or Q / E switch), the page, and the bottom row with "Continue" and "Quit game".
+// ---- the window: title, tabs (L / R or Q / E switch), the page, and the bottom row with "Continue", "Restart game"
+// (the game ends as with "Quit game" and starts again, discussion #1020) and "Quit game".
 // B on the gamepad and Esc close it. Opening focuses "Continue" (g_focus_continue, spent on the first layout), so a
 // stray gamepad deflection cannot retune a setting.
 static int g_focus_continue;   // the just-opened menu focuses "Continue"
-static int g_bottom_active;   // "Continue" / "Quit game" had the cursor last frame: the description pane stays empty
+static int g_bottom_active;   // a bottom button had the cursor last frame: the description pane stays empty
 static void layout_menu(uint32_t w, uint32_t h, float scale) {
     ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), ImVec2((float)w, (float)h), IM_COL32(0, 0, 0, 120));
     float ww = fminf(w * 0.88f, 1400 * scale), wh = fminf(h * 0.86f, 820 * scale);
@@ -347,16 +348,17 @@ static void layout_menu(uint32_t w, uint32_t h, float scale) {
     opt_hide_desc(g_bottom_active);   // a bottom button had the cursor: no row is described
     settings_tabs(scale, bottom);
 
-    // bottom row: the save status on the left, the two buttons on the right
+    // bottom row: the save status on the left, the three buttons on the right
     ImGui::Spacing();
     float y = ImGui::GetCursorPosY();
     if (!cfg_last_save_ok()) {   // stays until a save succeeds; the settings hold for the session
         ImGui::SetCursorPosY(y + st.FramePadding.y);
         ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.35f, 1), "%s", menu_text(UI_MENU_SAVE_FAILED));
     }
-    const char *cont = menu_text(UI_MENU_CONTINUE), *quit = menu_text(UI_MENU_QUIT);
-    float bw = fmaxf(ImGui::CalcTextSize(cont).x, ImGui::CalcTextSize(quit).x) + st.FramePadding.x * 4;
-    ImGui::SetCursorPos(ImVec2(ImGui::GetWindowWidth() - st.WindowPadding.x - bw * 2 - st.ItemSpacing.x, y));
+    const char *cont = menu_text(UI_MENU_CONTINUE), *restart = menu_text(UI_MENU_RESTART), *quit = menu_text(UI_MENU_QUIT);
+    float bw = fmaxf(fmaxf(ImGui::CalcTextSize(cont).x, ImGui::CalcTextSize(quit).x), ImGui::CalcTextSize(restart).x) +
+               st.FramePadding.x * 4;
+    ImGui::SetCursorPos(ImVec2(ImGui::GetWindowWidth() - st.WindowPadding.x - bw * 3 - st.ItemSpacing.x * 2, y));
     if (g_focus_continue) {   // discussion #577: opening focuses "Continue", so left/right move between the bottom
         ImGui::SetKeyboardFocusHere();   // buttons instead of retuning the first setting row. SetKeyboardFocusHere
         ImGui::SetNavCursorVisible(true);   // leaves the cursor hidden (NoSetNavCursorVisible): show the gold outline
@@ -364,6 +366,9 @@ static void layout_menu(uint32_t w, uint32_t h, float scale) {
     }
     if (ImGui::Button(cont, ImVec2(bw, 0))) set_open(0);
     bool cont_active = ImGui::IsItemFocused() || ImGui::IsItemHovered();
+    ImGui::SameLine();
+    if (ImGui::Button(restart, ImVec2(bw, 0))) gfx_window_request_restart();
+    cont_active = cont_active || ImGui::IsItemFocused() || ImGui::IsItemHovered();
     ImGui::SameLine();
     if (ImGui::Button(quit, ImVec2(bw, 0))) gfx_window_request_close();
     g_bottom_active = (cont_active || ImGui::IsItemFocused() || ImGui::IsItemHovered());

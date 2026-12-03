@@ -10,10 +10,13 @@ makes", dm/gfx/dmsh_build.py first_store).
 Here the program gets a specialization constant FIRST_STORE (constant_id FIRST_STORE_ID): 0, the default, runs it as
 it was; 1 makes the guarded stores and returns right after the last one; 2 runs it without them. The runtime
 (vk_exec_ops.c op_dispatch) dispatches one workgroup with 1, a barrier, then the dispatch with 2. Recognised only in
-straight-line code at the top of main (nothing before the last store may branch, loop, store or use atomics), for the
-exact first-invocation tests: `wg.x * LX + lx != 0`, or `(wg.x * LX + lx) | (wg.y * LY + ly) != 0` with LZ = 1. The
-reflection's "first_store" says which: 1 needs a dispatch of y = z = 1, 2 one of z = 1, as only then the test is the
-dispatch's first invocation alone.
+straight-line code at the top of main (nothing before the last store may branch, loop, store, exit or use atomics), for
+the exact first-invocation tests: `wg.x * LX + lx != 0`, `-lx != wg.x << log2(LX)` (zero only for lx = 0 and wg.x = 0
+below 2^32 / LX workgroups), or `(wg.x * LX + lx) | (wg.y * LY + ly) != 0` with LZ = 1. The reflection's "first_store"
+says which: 1 needs a dispatch of y = z = 1, 2 one of z = 1, as only then the test is the dispatch's first invocation
+alone. A guarded block may hold several stores, of constants or of registers the preamble set, and in a program that
+can exit they come wrapped in `if (!exited)`, which nothing before them has set: 196b4d80 (64x1, four words reset)
+and bf489067 / e0078427 (64x1, the shifted form) left their lists to chance that way (#986: scenery still popping in 0.1.21).
 """
 
 import re
@@ -24,9 +27,15 @@ _ASSIGN = re.compile(r"^(u?r\d+) = ([^;]+);$")
 _PRED_NE = re.compile(r"^(p\d+) = \(\((r\d+)\) != \(0u\)\) && true;$")
 _PRED_OR = re.compile(r"^\{ uint (lr\d+) = \(\((r\d+)\) \| \((r\d+)\)\); (p\d+) = \(\1 != 0u\) \|\| !true; \}$")
 _GUARDED = re.compile(r"^if \(!(p\d+)\) \{ (.*) \}$")
-_STORE = re.compile(r"^sb\d+\.d\[.*\] = (\d+u|0x[0-9a-f]+u);$")
+_PRED_NE2 = re.compile(r"^(p\d+) = \(\((u?r\d+)\) != \((u?r\d+)\)\) && true;$")
+_STORE = re.compile(r"^sb\d+\.d\[[^;]*\] = (\d+u|0x[0-9a-f]+u|u?r\d+);$")
+_EXITED = re.compile(r"^if \(!exited\) \{ (.*) \}$")
 _LINEAR = re.compile(r"^\((r\d+) \* (0x[0-9a-f]+u|\d+u) \+ (r\d+)\)$")
 _SHIFTED = re.compile(r"^\(\((r\d+) << (\d+)u\) \+ (r\d+)\)$")
+_NEG = re.compile(r"^\(\(\(0u - (u?r\d+)\)\) \+ \(0u\) \+ \(0u\)\)$")
+_WIDE_SHL = re.compile(
+    r"^uint\(\(\(\(uint64_t\(0u\) << 32\) \| uint64_t\((u?r\d+)\)\) << min\((0x[0-9a-f]+u|\d+u), 32u\)\)\)$"
+)
 _WRITES = re.compile(r"\b(u?r\d+|p\d+) = ")
 _MEMORY = re.compile(r"\bsb\d+\.d\[.*\] = |atomic|imageStore|\bSMEM\(|barrier\(|\bgst|\blmem\[")
 
@@ -35,9 +44,21 @@ def _uint(s: str) -> int:
     return int(s[:-1], 0)
 
 
+def _stores(body: str) -> bool:
+    """A guarded block of stores only (in `if (!exited)` or not), each of a constant or a register."""
+    m = _EXITED.match(body)
+    parts = [p.strip() for p in (m.group(1) if m else body).split(";") if p.strip()]
+    return bool(parts) and all(_STORE.match(p + ";") for p in parts)
+
+
 def _value(defs: dict[str, str], expr: str) -> str:
     """What an assignment's expression holds, in the registers' values at that point: an ID as GLSL names it, the
-    global index `index.<axis>.<workgroup size>`, or the expression itself."""
+    global index `index.<axis>.<workgroup size>`, `neglocal.x` (-lx), `wgbase.x.<size>` (wg.x shifted by log2 of it),
+    or the expression itself."""
+    if (m := _NEG.match(expr)) and defs.get(m.group(1)) == "gl_LocalInvocationID.x":
+        return "neglocal.x"
+    if (m := _WIDE_SHL.match(expr)) and _uint(m.group(2)) < 32 and defs.get(m.group(1)) == "gl_WorkGroupID.x":
+        return f"wgbase.x.{1 << _uint(m.group(2))}"
     m = _LINEAR.match(expr)
     if m:
         w, k, loc = m.group(1), _uint(m.group(2)), m.group(3)
@@ -67,8 +88,10 @@ def split(lines: list[str], shape: tuple[int, int, int, int]) -> tuple[list[str]
         if not raw.startswith("        ") or raw.startswith("         "):
             break  # nested: past the straight-line preamble
         s = raw.strip()
+        if "exited = true" in s:
+            break  # an exit: the stores after it run only where it was not taken
         g = _GUARDED.match(s)
-        if g and g.group(1) in first and _STORE.match(g.group(2)) and form in (0, first[g.group(1)]):
+        if g and g.group(1) in first and _stores(g.group(2)) and form in (0, first[g.group(1)]):
             stores.append(n)
             form = first[g.group(1)]
             continue
@@ -82,6 +105,12 @@ def split(lines: list[str], shape: tuple[int, int, int, int]) -> tuple[list[str]
         if m := _PRED_NE.match(s):
             first.pop(m.group(1), None)
             if ly == 1 and lz == 1 and _index_of(defs, m.group(2), "x", lx):
+                first[m.group(1)] = 1
+            continue
+        if m := _PRED_NE2.match(s):
+            first.pop(m.group(1), None)
+            pair = {defs.get(m.group(2)), defs.get(m.group(3))}
+            if ly == 1 and lz == 1 and pair == {"neglocal.x", f"wgbase.x.{lx}"}:
                 first[m.group(1)] = 1
             continue
         if m := _PRED_OR.match(s):

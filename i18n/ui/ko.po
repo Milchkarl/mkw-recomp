@@ -287,6 +287,12 @@ msgctxt "UI_MENU_QUIT"
 msgid "Quit game"
 msgstr "게임 그만두기"
 
+#. The in-game menu: the button that ends the game as Quit game does and starts it again at once, so settings
+#. read at start apply
+msgctxt "UI_MENU_RESTART"
+msgid "Restart game"
+msgstr "게임 다시 시작"
+
 msgctxt "UI_MENU_ON"
 msgid "On"
 msgstr "ON"
@@ -1044,6 +1050,16 @@ msgctxt "UI_MENU_JOYCON_COMBINE"
 msgid "Join left and right Joy-Con"
 msgstr "왼쪽·오른쪽 Joy-Con 합치기"
 
+msgctxt "UI_MENU_PAD_P2"
+msgid "Keyboard + one controller"
+msgstr "키보드 + 컨트롤러 1개"
+
+msgctxt "UI_MENU_PAD_P2_DESC"
+msgid ""
+"On: the keyboard is player 1 and the first controller is player 2, so two players need only one "
+"controller. Off: the first controller is player 1 too."
+msgstr "켜기: 키보드가 플레이어 1, 첫 번째 컨트롤러가 플레이어 2가 되어 두 명이 컨트롤러 하나로 플레이할 수 있습니다. 끄기: 첫 번째 컨트롤러도 플레이어 1입니다."
+
 msgctxt "UI_MENU_JOYCON_COMBINE_DESC"
 msgid ""
 "On: a left and a right Joy-Con paired together act as one controller. Off: each Joy-Con stays its "
@@ -1129,6 +1145,16 @@ msgid ""
 msgstr ""
 "참고: Guide 버튼을 사용하는 경우 Steam의 'Guide button focuses Steam'(설정 -> 컨트롤러 -> 고급 설정)을 "
 "끄세요.\n\nWindows에서는 'Allow your controller to open Game Bar'(설정 -> 게임 -> Game Bar)도 끄세요."
+
+msgctxt "UI_MENU_MENU_TOUCHPAD"
+msgid "Touchpad opens the menu"
+msgstr "터치패드로 메뉴 열기"
+
+msgctxt "UI_MENU_MENU_TOUCHPAD_DESC"
+msgid ""
+"On: pressing the touchpad of a DualShock 4 or DualSense opens or closes this menu. Off: the "
+"touchpad does nothing."
+msgstr "켜짐: DualShock 4 또는 DualSense의 터치패드를 누르면 이 메뉴가 열리거나 닫힙니다. 꺼짐: 터치패드는 아무 동작도 하지 않습니다."
 
 msgctxt "UI_MENU_WHEEL"
 msgid "Racing wheel"
@@ -1546,8 +1572,12 @@ msgstr "%s와(과) %s을(를) 교체했습니다"
 
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_NOTICE_PADS_MISSING"
-msgid "%d players need a controller each: %d connected. The keyboard only counts for player 1."
-msgstr "플레이어 %d명에게 각각 컨트롤러가 필요합니다: %d개 연결됨. 키보드는 플레이어 1만 사용할 수 있습니다."
+msgid ""
+"%d players need a controller each: %d connected. The keyboard only counts for player 1: to play "
+"with it and one controller, turn on Keyboard + one controller (F1, Controls)."
+msgstr ""
+"%d명의 플레이어에게 각각 컨트롤러가 필요합니다: %d개 연결됨. 키보드는 플레이어 1만 사용합니다. 키보드와 컨트롤러 하나로 하려면 '키보드 + 컨트롤러 1개'를 켜세요 "
+"(F1, 조작)."
 
 msgctxt "UI_MENU_PADS"
 msgid "Controllers"
@@ -3834,6 +3864,11 @@ msgstr "게임 닫기"
 msgctxt "UI_OVERLAY_QUIT_APP"
 msgid "Quit application"
 msgstr "애플리케이션 종료"
+
+#. The in-game overlay: the line under the question "Restart game", before the game closes and starts again
+msgctxt "UI_OVERLAY_RESTART_BODY"
+msgid "Progress since the last save is lost. Settings that apply after a restart take effect."
+msgstr "마지막 저장 이후의 진행 상황은 사라집니다. 다시 시작해야 적용되는 설정이 적용됩니다."
 
 #. A card over the page when a mod's link could not be opened in the browser: its title, over the address
 msgctxt "UI_SHELL_URL_TITLE"

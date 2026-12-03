@@ -100,19 +100,25 @@ int gfx_window_paused(void) { return g_paused; }
 int gfx_window_focus_held(void) { return g_focus_hold || g_paused; }
 
 // The window was closed: the process ends with it, as in MNG, once a save Commit still running in the background is
-// done. to_start (the native overlay's Close game): the same end, then the start screen again (main.c). Its line
-// starts as the other one does: the start screen's last-run notice knows a clean end by it (tools/prepare/lastrun.py).
-static _Noreturn void window_end(int to_start) {
-    rt_log(to_start ? "gfx: window closed; exiting to the start screen (Close game)" : "gfx: window closed; exiting");
+// done. then: what comes after that end (main.c), the start screen again (the native overlay's Close game) or the
+// game again (Restart game). Each line starts as the plain one does: the start screen's last-run notice knows a clean
+// end by it (tools/prepare/lastrun.py).
+enum { END_EXIT, END_TO_START, END_RESTART };
+static _Noreturn void window_end(int then) {
+    rt_log(then == END_TO_START  ? "gfx: window closed; exiting to the start screen (Close game)"
+           : then == END_RESTART ? "gfx: window closed; exiting to start the game again (Restart game)"
+                                 : "gfx: window closed; exiting");
     plugins_exit();   // the mods' goodbyes (a seat given back), before the saves finish
     fs_save_flush();
     vk_pipeline_save();
     prof_write();   // plat_exit runs no atexit handlers
-    if (to_start) rt_back_to_start();
+    if (then == END_TO_START) rt_back_to_start();
+    if (then == END_RESTART) rt_restart_game();
     plat_exit(0);
 }
-void gfx_window_closed(void) { window_end(0); }
-void gfx_window_closed_to_start(void) { window_end(1); }
+void gfx_window_closed(void) { window_end(END_EXIT); }
+void gfx_window_closed_to_start(void) { window_end(END_TO_START); }
+void gfx_window_closed_restart(void) { window_end(END_RESTART); }
 
 // MKW_FULLSCREEN=1: borderless window over the monitor. MKW_WINDOW_SIZE=<w>x<h>: client area of the window (the
 // swapchain follows the window; the game image is scaled to it).

@@ -58,3 +58,52 @@ def test_other_workgroup_size_is_left_alone() -> None:
 def test_index_rewritten_before_the_test_is_left_alone() -> None:
     lines = PRE_1D[:4] + ["        r1 = (r1 + 0x1u);"] + PRE_1D[4:]
     assert first_store.split(lines, (32, 1, 1, 0)) == (lines, 0)
+
+
+PRE_EXITED = [  # 196b4d80...'s preamble (64x1): several stores in one block, inside the exit wrapper
+    "        r4 = gl_WorkGroupID.x;",
+    "        ur4 = cb0.d[3][0]; ur5 = cb0.d[3][1];",
+    "        r1 = gl_LocalInvocationID.x;",
+    "        r4 = (r4 * 0x40u + r1);",
+    "        p0 = ((r4) != (0u)) && true;",
+    "        p1 = ((r4) >= (cb3.d[0][1])) && true;",
+    "        if (!p0) { if (!exited) { sb30.d[(0x0u >> 2) + 0u] = 0u; sb30.d[(0x0u >> 2) + 1u] = 0u; } }",
+    "        barrier();",
+    "        if (p1) { exited = true; }",
+    "        r21 = atomicAdd(sb30.d[0x0u >> 2], r1);",
+]
+
+PRE_SHIFTED = [  # bf489067...'s preamble (64x1): -lx != wg.x << 6, a register stored
+    "        ur4 = gl_WorkGroupID.x;",
+    "        r0 = gl_LocalInvocationID.x;",
+    "        ur6 = cb0.d[4][0]; ur7 = cb0.d[4][1];",
+    "        ur4 = uint((((uint64_t(0u) << 32) | uint64_t(ur4)) << min(0x6u, 32u)));",
+    "        r1 = (((0u - r0)) + (0u) + (0u));",
+    "        p0 = ((r1) != (ur4)) && true;",
+    "        if (!p0) { r1 = 0x1u; }",
+    "        if (!p0) { if (!exited) { sb40.d[(0x0u >> 2) + 0u] = 0u; } }",
+    "        if (!p0) { if (!exited) { sb40.d[(0x8u >> 2) + 0u] = r1; } }",
+    "        barrier();",
+    "        r17 = atomicAdd(sb40.d[0x0u >> 2], r26);",
+]
+
+
+def test_stores_in_the_exit_wrapper() -> None:
+    out, form = first_store.split(PRE_EXITED, (64, 1, 1, 0))
+    assert form == 1
+    assert out[6].startswith("        if (!p0 && FIRST_STORE != 2u) { if (!exited) { sb30.d[")
+    assert out[7] == "        if (FIRST_STORE == 1u) return;"
+
+
+def test_after_an_exit_is_left_alone() -> None:
+    lines = PRE_EXITED[:6] + ["        if (p1) { exited = true; }"] + PRE_EXITED[6:]
+    assert first_store.split(lines, (64, 1, 1, 0)) == (lines, 0)
+
+
+def test_shifted_first_invocation_test() -> None:
+    out, form = first_store.split(PRE_SHIFTED, (64, 1, 1, 0))
+    assert form == 1
+    assert out[6] == PRE_SHIFTED[6]  # the guarded assignment runs in every variant
+    assert "FIRST_STORE != 2u" in out[7] and "FIRST_STORE != 2u" in out[8]
+    assert out[9] == "        if (FIRST_STORE == 1u) return;"
+    assert first_store.split(PRE_SHIFTED, (32, 1, 1, 0)) == (PRE_SHIFTED, 0)  # << 6 is not a 32-wide workgroup

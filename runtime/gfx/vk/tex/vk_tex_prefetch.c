@@ -28,7 +28,8 @@
 // Not prefetched: storage the CPU cannot read or that is the GPU's (GPU pools, sparse), pitch-linear textures (render
 // targets the CPU reads), buffers, textures over PF_MAX_BYTES, without a write watch (the hash check would differ),
 // with MKW_ASTC=check or MKW_TEXPRE, and nothing while VRAM is past PF_VRAM_PCT of its budget: an image made here that
-// no draw samples holds memory a first use would not have taken.
+// no draw samples holds memory a first use would not have taken. Nothing while a race runs (race_scene_on, pf_main):
+// the grind contends into the game thread there; loads own the leads.
 #include <stdlib.h>
 #include <string.h>
 
@@ -78,6 +79,7 @@ static struct {
     uint64_t skip_there, skip_mem, skip_vram, skip_watch, fail_create, fail_upload;
     uint64_t used, used_bytes, stale;   // first lookups by a draw (tex_lock); of them uploaded again
     uint64_t batch_texels, batch_bytes, batch_seq, paced_ns, batches;
+    uint64_t race_paused_ms;            // this thread's, waiting out races (pf_main)
 } PF = {PLAT_ONCE_INIT, .lock = PLAT_MUTEX_INIT, .work = PLAT_COND_INIT};
 
 // A capture replay has no game heap: its guest memory is what the capture restored (cap_mem_restore), only ever added
@@ -234,13 +236,13 @@ static void pf_log(void) {
     rt_log("vk: texture prefetch: %llu made (%.1f MiB, %.0f ms on its thread), %llu made by a first use first, %llu failed "
            "(%llu image, %llu upload), %llu skipped (%llu made already, %llu storage not the heap's, %llu VRAM, %llu no "
            "write watch), %llu queued, %llu dropped (queue full); first used by a draw %llu (%.1f MiB), %llu of them "
-           "uploaded %s; %llu batches, %.0f ms waiting for them", (unsigned long long)PF.made, PF.bytes / 1048576.0, PF.ns / 1e6,
+           "uploaded %s; %llu batches, %.0f ms waiting for them; %.0f s paused during races", (unsigned long long)PF.made, PF.bytes / 1048576.0, PF.ns / 1e6,
            (unsigned long long)PF.raced, (unsigned long long)PF.failed, (unsigned long long)PF.fail_create,
            (unsigned long long)PF.fail_upload, (unsigned long long)PF.skipped, (unsigned long long)PF.skip_there,
            (unsigned long long)PF.skip_mem, (unsigned long long)PF.skip_vram, (unsigned long long)PF.skip_watch,
            (unsigned long long)PF.queued, (unsigned long long)PF.dropped, (unsigned long long)PF.used,
            PF.used_bytes / 1048576.0, (unsigned long long)PF.stale, PF.on == 2 ? "there (=create: by the first use)" : "again",
-           (unsigned long long)PF.batches, PF.paced_ns / 1e6);
+           (unsigned long long)PF.batches, PF.paced_ns / 1e6, PF.race_paused_ms / 1000.0);
 }
 
 static void pf_main(void *arg) {
@@ -259,6 +261,17 @@ static void pf_main(void *arg) {
                 pf_log();
             }
             plat_cond_wait_ms(&PF.work, &PF.lock, 10000);
+        }
+        // Paused while a race runs: the grind contended into the 4-player game thread (its own frame
+        // measure p50 36.0 -> 30.8 ms with the prefetch off, w4p 01/12/2026) and saturated the VRAM
+        // gate. The measured leads are at loads, out of races, where the grind is free; mid-race
+        // streaming falls back to first-use creates, which the released pool's recycler then serves
+        // (MKW_TEX_RECYCLE). The queue keeps filling meanwhile (seen-deduplicated, drops counted).
+        if (race_scene_on()) {
+            plat_mutex_unlock(&PF.lock);
+            PF.race_paused_ms += 250;
+            plat_sleep_ns(250000000ull);
+            continue;
         }
         uint64_t now = plat_now_ns(), due = PF.q[PF.head].at + PF_DELAY_NS;
         if (now < due) {   // in registration order: the head is the oldest

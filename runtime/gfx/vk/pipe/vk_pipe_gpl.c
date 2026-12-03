@@ -231,6 +231,7 @@ VkPipeline lib_build(Lib *b, int kind, const VkPipeState *s, const GKey *k, Layo
         uint64_t t0 = pipe_qpc();
         pipe = lib_create(kind, s, k, lay, b->key);
         double ms = ms_since(t0);
+        pairs_build_returned();
         plat_mutex_lock(&P.lock);
         P.g.lib_n[kind]++, P.g.lib_ms[kind] += ms;
         if (ms > P.g.lib_max[kind]) P.g.lib_max[kind] = ms;

@@ -31,6 +31,8 @@ void gfx_window_mark_dirty(void);          // the window changed size: the next 
 void gfx_window_focus_changed(int in);     // the window gained (1) or lost (0) the focus
 void gfx_window_closed(void);              // the player closed the window: saves, then ends the process
 void gfx_window_closed_to_start(void);     // Close game: the same, and the start screen comes back (main.c)
+void gfx_window_closed_restart(void);      // Restart game: the same, and the game starts again (main.c)
+void gfx_window_request_restart(void);     // Restart game asked from any thread: the window's thread runs it
 void gfx_window_set_refresh(double hz);    // the refresh rate of the window's monitor, 0 unknown
 int gfx_cfg_fullscreen(void);              // MKW_FULLSCREEN
 void gfx_cfg_window_size(int *w, int *h);  // MKW_WINDOW_SIZE, the default when unparsable or out of range

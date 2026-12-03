@@ -306,6 +306,12 @@ msgctxt "UI_MENU_QUIT"
 msgid "Quit game"
 msgstr "Salir del juego"
 
+#. The in-game menu: the button that ends the game as Quit game does and starts it again at once, so settings
+#. read at start apply
+msgctxt "UI_MENU_RESTART"
+msgid "Restart game"
+msgstr "Reiniciar el juego"
+
 msgctxt "UI_MENU_ON"
 msgid "On"
 msgstr "Sí"
@@ -1116,6 +1122,18 @@ msgctxt "UI_MENU_JOYCON_COMBINE"
 msgid "Join left and right Joy-Con"
 msgstr "Unir los Joy-Con izquierdo y derecho"
 
+msgctxt "UI_MENU_PAD_P2"
+msgid "Keyboard + one controller"
+msgstr "Teclado + un mando"
+
+msgctxt "UI_MENU_PAD_P2_DESC"
+msgid ""
+"On: the keyboard is player 1 and the first controller is player 2, so two players need only one "
+"controller. Off: the first controller is player 1 too."
+msgstr ""
+"Activado: el teclado es el jugador 1 y el primer mando el jugador 2, así que dos jugadores solo "
+"necesitan un mando. Desactivado: el primer mando también es el jugador 1."
+
 msgctxt "UI_MENU_JOYCON_COMBINE_DESC"
 msgid ""
 "On: a left and a right Joy-Con paired together act as one controller. Off: each Joy-Con stays its "
@@ -1207,6 +1225,18 @@ msgstr ""
 "Nota: si usas el botón Guía, desactiva 'Guide button focuses Steam' en Steam (Ajustes -> Mando -> "
 "Ajustes avanzados).\n\nEn Windows, desactiva también 'Allow your controller to open Game Bar' "
 "(Ajustes -> Juegos -> Game Bar)."
+
+msgctxt "UI_MENU_MENU_TOUCHPAD"
+msgid "Touchpad opens the menu"
+msgstr "El panel táctil abre el menú"
+
+msgctxt "UI_MENU_MENU_TOUCHPAD_DESC"
+msgid ""
+"On: pressing the touchpad of a DualShock 4 or DualSense opens or closes this menu. Off: the "
+"touchpad does nothing."
+msgstr ""
+"Activado: pulsar el panel táctil de un DualShock 4 o DualSense abre o cierra este menú. "
+"Desactivado: el panel táctil no hace nada."
 
 msgctxt "UI_MENU_WHEEL"
 msgid "Racing wheel"
@@ -1666,8 +1696,12 @@ msgstr "%s intercambiado con %s"
 
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_NOTICE_PADS_MISSING"
-msgid "%d players need a controller each: %d connected. The keyboard only counts for player 1."
-msgstr "%d jugadores necesitan un mando cada uno: hay %d. El teclado solo cuenta para el jugador 1."
+msgid ""
+"%d players need a controller each: %d connected. The keyboard only counts for player 1: to play "
+"with it and one controller, turn on Keyboard + one controller (F1, Controls)."
+msgstr ""
+"%d jugadores necesitan un mando cada uno: hay %d. El teclado solo cuenta para el jugador 1: para "
+"jugar con él y un mando, activa Teclado + un mando (F1, Controles)."
 
 msgctxt "UI_MENU_PADS"
 msgid "Controllers"
@@ -4025,6 +4059,12 @@ msgstr "Cerrar el juego"
 msgctxt "UI_OVERLAY_QUIT_APP"
 msgid "Quit application"
 msgstr "Salir de la aplicación"
+
+#. The in-game overlay: the line under the question "Restart game", before the game closes and starts again
+msgctxt "UI_OVERLAY_RESTART_BODY"
+msgid "Progress since the last save is lost. Settings that apply after a restart take effect."
+msgstr ""
+"Se pierde el progreso desde el último guardado. Se aplican los ajustes que esperan un reinicio."
 
 #. A card over the page when a mod's link could not be opened in the browser: its title, over the address
 msgctxt "UI_SHELL_URL_TITLE"

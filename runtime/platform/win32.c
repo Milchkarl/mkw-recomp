@@ -141,9 +141,74 @@ uint64_t plat_cpu_fast(void) {
     return fast;
 }
 
-int plat_process_affinity(uint64_t mask) { return SetProcessAffinityMask(GetCurrentProcess(), (DWORD_PTR)mask) != 0; }
+// Placement is by CPU sets (Windows 10), not by affinity masks. A process's affinity mask bounds every thread's:
+// SetThreadAffinityMask fails (ERROR_INVALID_PARAMETER) for a processor the process's mask leaves out, so "this thread
+// alone on a core, the rest of the process off it" (vk_backend.c replay_core) cannot be said with masks. It was said
+// with them until 01/12/2026: the process lost the core and the replay thread never got it (#600: the per-processor
+// counters of a four-player race on a Ryzen 7 3700X, processors 14 and 15 idle under the log's "the replay thread
+// alone on processor 14"). The process's default CPU sets hold for every thread that has selected none, those already
+// running and those started later (a thread does not take its creator's selection), and a thread's selected sets
+// stand in for the default, so both can be said. The process's affinity mask stays the one it was started with:
+// plat_cpu_cores goes on counting every core. Where Windows gives no CPU sets, the masks as before.
+static SYSTEM_CPU_SET_INFORMATION *cpu_sets_read(ULONG *len) {   // malloc'd; NULL: none
+    ULONG need = 0;
+    *len = 0;
+    GetSystemCpuSetInformation(NULL, 0, &need, GetCurrentProcess(), 0);
+    SYSTEM_CPU_SET_INFORMATION *info = need ? malloc(need) : NULL;
+    if (info && !GetSystemCpuSetInformation(info, need, len, GetCurrentProcess(), 0)) free(info), info = NULL, *len = 0;
+    return info;
+}
 
-// The process mask bounds every thread's (SetThreadAffinityMask fails outside it): nothing to keep apart here.
+// The ids of the CPU sets of mask's processors (the first group's, as the masks are), at most 64; 0: none.
+static ULONG cpu_set_ids(uint64_t mask, ULONG ids[64]) {
+    ULONG len, n = 0;
+    SYSTEM_CPU_SET_INFORMATION *info = cpu_sets_read(&len);
+    for (ULONG at = 0; info && at + sizeof *info <= len && n < 64;) {
+        const SYSTEM_CPU_SET_INFORMATION *s = (const void *)((const char *)info + at);
+        if (s->Type == CpuSetInformation && !s->CpuSet.Group && s->CpuSet.LogicalProcessorIndex < 64 &&
+            mask >> s->CpuSet.LogicalProcessorIndex & 1)
+            ids[n++] = s->CpuSet.Id;
+        if (!s->Size) break;
+        at += s->Size;
+    }
+    free(info);
+    return n;
+}
+
+// The processors of the CPU sets thread h has selected; 0: none (it follows the process's default sets).
+static uint64_t thread_set_mask(HANDLE h) {
+    ULONG ids[64], n = 0, len;
+    if (!GetThreadSelectedCpuSets(h, ids, 64, &n) || !n) return 0;
+    uint64_t mask = 0;
+    SYSTEM_CPU_SET_INFORMATION *info = cpu_sets_read(&len);
+    for (ULONG at = 0; info && at + sizeof *info <= len;) {
+        const SYSTEM_CPU_SET_INFORMATION *s = (const void *)((const char *)info + at);
+        int first64 = s->Type == CpuSetInformation && !s->CpuSet.Group && s->CpuSet.LogicalProcessorIndex < 64;
+        for (ULONG i = 0; first64 && i < n; i++)
+            if (ids[i] == s->CpuSet.Id) mask |= 1ull << s->CpuSet.LogicalProcessorIndex;
+        if (!s->Size) break;
+        at += s->Size;
+    }
+    free(info);
+    return mask;
+}
+
+static uint64_t process_mask(void) {
+    DWORD_PTR proc, sys;
+    return GetProcessAffinityMask(GetCurrentProcess(), &proc, &sys) ? (uint64_t)proc : 0;
+}
+
+// The process's default CPU sets; none for a mask with every processor the process may use, as a process starts.
+int plat_process_affinity(uint64_t mask) {
+    uint64_t proc = process_mask();
+    ULONG ids[64], n = cpu_set_ids(mask & proc, ids);
+    if (!n) return SetProcessAffinityMask(GetCurrentProcess(), (DWORD_PTR)mask) != 0;   // no CPU sets: the mask
+    return ((mask & proc) == proc ? SetProcessDefaultCpuSets(GetCurrentProcess(), NULL, 0)
+                                  : SetProcessDefaultCpuSets(GetCurrentProcess(), ids, n)) != 0;
+}
+
+// Nothing to keep apart here: a background thread follows the process's default CPU sets like the rest, and
+// MKW_FAST_CORES, which Linux keeps those threads apart for, is off on Windows (vk_backend.c).
 void plat_thread_background(void) {}
 
 uint64_t plat_thread_cpu_ns(uint32_t tid) {
@@ -270,8 +335,17 @@ int plat_thread_spawn(PlatThreadFn fn, void *arg, const char *name, size_t stack
     return t != NULL;
 }
 
+// The thread's selected CPU sets (see plat_process_affinity); none for a mask with every processor the process may
+// use: the thread follows the process's default sets again. The previous mask is its last selection, or the
+// process's processors when it had none.
 uint64_t plat_thread_affinity(PlatThread *t, uint64_t mask) {
-    return (uint64_t)SetThreadAffinityMask(t ? t->h : GetCurrentThread(), (DWORD_PTR)mask);
+    HANDLE h = t ? t->h : GetCurrentThread();
+    uint64_t proc = process_mask();
+    ULONG ids[64], n = cpu_set_ids(mask & proc, ids);
+    if (!n) return (uint64_t)SetThreadAffinityMask(h, (DWORD_PTR)mask);   // no CPU sets: the mask, within the process's
+    uint64_t was = thread_set_mask(h);
+    if (!((mask & proc) == proc ? SetThreadSelectedCpuSets(h, NULL, 0) : SetThreadSelectedCpuSets(h, ids, n))) return 0;
+    return was ? was : proc;
 }
 
 uint32_t plat_cpu_count(void) {

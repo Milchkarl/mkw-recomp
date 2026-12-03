@@ -50,14 +50,24 @@ jobs:
         run: uv run tools/build/sysroot.py
       - name: Runtime and launcher
         run: uv run tools/build/build.py --dist --runtime-only --sysroot build/sysroot
+      - name: mkw for CPUs without AVX2 (x86-64-v2, #82)
+        run: uv run tools/build/build.py --dist --runtime-only --sysroot build/sysroot --cpu noavx2
+      - name: The -noavx2 mkw holds no AVX2, BMI or FMA instruction
+        run: |
+          set -o pipefail   # a failing objdump must fail the gate, not pass it with no output
+          # libvpx and the sysroot's zstd (its HUF_/FSE_/ZSTD_ *_bmi2 and fast loops: ZSTD_cpuid) pick their code by CPU
+          objdump -d --no-show-raw-insn build/dist/linux-noavx2/mkw \
+            | awk '/^[0-9a-f]+ <.*>:/ {f=$2} f !~ /^<_?(vpx|vp8|vp9|HUF_|FSE_|ZSTD_)/ && $2 ~ /^(v[a-z0-9]+|andn|bextr|blsi|blsr|blsmsk|bzhi|mulx|pdep|pext|rorx|sarx|shlx|shrx)$/ {print f, $0; n++} END {if (n) {print n " forbidden instructions"; exit 1}}'
       - uses: actions/cache@v6
         with:
           path: build/dist/dl/llvm-*
           key: llvm-clang-${{ github.job }}-${{ hashFiles('tools/build/llvm_clang.py') }}
       - name: Setup tools
         run: uv run tools/build/dist.py --target linux
-      - name: AppImage
-        run: uv run tools/build/release.py --target linux --version "${GITHUB_REF_NAME#v}"
+      - name: AppImages
+        run: |
+          uv run tools/build/release.py --target linux --version "${GITHUB_REF_NAME#v}"
+          uv run tools/build/release.py --target linux --cpu noavx2 --version "${GITHUB_REF_NAME#v}"
       - uses: actions/upload-artifact@v7
         with:
           name: linux

@@ -443,6 +443,15 @@ static int thaw_fault(uint64_t a) {
     if (was) return 1;
     uint64_t end;
     int st = plat_mem_state(a & ~(PAGE - 1), (a & ~(PAGE - 1)) + PAGE, &end);
+    // Trapped again since the check above: the trap was released (the page read-write, trapped 0) and set anew (an
+    // early-read watch of the next submit: trapped 2, inaccessible) between the fault and that unlocked check. Retried,
+    // the access faults again and the trap takes it. 4 players, Steam Machine: "page state 0, not trapped", the
+    // page's last protections mem_early_release_locked then mem_early_watch, both 0.1 ms before (s179, 01/12/2026).
+    if (st != PLAT_PROT_RW && trapped && __atomic_load_n(&trapped[a / PAGE], __ATOMIC_ACQUIRE)) {
+        static volatile int32_t retried;
+        if (plat_inc32(&retried) <= 4) rt_log("memory: fault at %#llx raced a trap set again: retried", (unsigned long long)a);
+        return 1;
+    }
     if (st != PLAT_PROT_RW && trap_ok > 0)   // the crash report follows: say whether a trap was involved
         rt_log("memory: fault at %#llx: page state %d, not trapped (%lld trapped now)", (unsigned long long)a, st,
                (long long)ntrapped);

@@ -44,6 +44,7 @@ typedef struct VkCtx {
     VkDevice device;
     VkPhysicalDeviceProperties props;
     VkPhysicalDeviceMemoryProperties mem_props;
+    uint64_t mem_cap_mib;                   // what VMA may allocate (MKW_GPU_MEM_LIMIT or its default); 0: no cap
     uint32_t gfx_family;                    // graphics + compute + presentation on win32
     uint32_t xfer_family;                   // a transfer-only family when the GPU has one, else gfx_family
     uint32_t of_family;                     // optional VK_NV_optical_flow family (MKW_FG_NVOF experiment)

@@ -116,6 +116,7 @@ static const CfgRow rows[] = {
     S("JOYCON_COMBINE", "input", "1", "0|1", RESTART),   // 0: a left and a right Joy-Con stay two mini-gamepads, one each for two players (SDL joins them by default)
     S("BUTTON_ICONS", "input", "auto", "auto|nintendo|xbox|playstation|keyboard", LIVE),
     S("MENU_SHORTCUT", "input", "minus_plus", "minus_plus|guide", LIVE),
+    S("MENU_TOUCHPAD", "input", "1", "0|1", LIVE),   // 0: the touchpad (DualShock 4, DualSense) leaves the menu alone (discussion #1039)
     S("KEYBOARD_MOUSE", "input", "1", "0|1", LIVE),   // the Controls row that turns the keyboard and mouse off for the game (#663)
     S("MOUSE_SENS", "input", "1", "0..10", LIVE),
     S("STICK_DEADZONE", "input", "8", "0..40", LIVE),
@@ -357,6 +358,9 @@ static const CfgRow rows[] = {
     K("MIRROR_GAP"),
     K("NGX_LOG"),
     K("ONE_PER_CORE"),
+    K("PAIRS_HANG_TEST"),
+    K("PAIRS_STALL_MS"),
+    K("PAIRS_THREADS"),
     K("PERF_SLOW_MS"),
     K("PHASE_LOCK"),
     K("PIPELINE_CACHE"),

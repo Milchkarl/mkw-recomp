@@ -304,6 +304,12 @@ msgctxt "UI_MENU_QUIT"
 msgid "Quit game"
 msgstr "Вийти з гри"
 
+#. The in-game menu: the button that ends the game as Quit game does and starts it again at once, so settings
+#. read at start apply
+msgctxt "UI_MENU_RESTART"
+msgid "Restart game"
+msgstr "Перезапустити гру"
+
 msgctxt "UI_MENU_ON"
 msgid "On"
 msgstr "Вкл."
@@ -1105,6 +1111,18 @@ msgctxt "UI_MENU_JOYCON_COMBINE"
 msgid "Join left and right Joy-Con"
 msgstr "Об'єднувати лівий і правий Joy-Con"
 
+msgctxt "UI_MENU_PAD_P2"
+msgid "Keyboard + one controller"
+msgstr "Клавіатура + один контролер"
+
+msgctxt "UI_MENU_PAD_P2_DESC"
+msgid ""
+"On: the keyboard is player 1 and the first controller is player 2, so two players need only one "
+"controller. Off: the first controller is player 1 too."
+msgstr ""
+"Увімк.: клавіатура — гравець 1, перший контролер — гравець 2, тож двом гравцям потрібен лише один "
+"контролер. Вимк.: перший контролер теж гравець 1."
+
 msgctxt "UI_MENU_JOYCON_COMBINE_DESC"
 msgid ""
 "On: a left and a right Joy-Con paired together act as one controller. Off: each Joy-Con stays its "
@@ -1197,6 +1215,18 @@ msgstr ""
 "Примітка: якщо ви використовуєте кнопку Guide, вимкніть 'Guide button focuses Steam' у Steam "
 "(Налаштування -> Контролер -> Розширені налаштування).\n\nУ Windows також вимкніть 'Allow your "
 "controller to open Game Bar' (Налаштування -> Ігри -> Game Bar)."
+
+msgctxt "UI_MENU_MENU_TOUCHPAD"
+msgid "Touchpad opens the menu"
+msgstr "Сенсорна панель відкриває меню"
+
+msgctxt "UI_MENU_MENU_TOUCHPAD_DESC"
+msgid ""
+"On: pressing the touchpad of a DualShock 4 or DualSense opens or closes this menu. Off: the "
+"touchpad does nothing."
+msgstr ""
+"Увімк.: натискання сенсорної панелі DualShock 4 або DualSense відкриває чи закриває це меню. "
+"Вимк.: сенсорна панель нічого не робить."
 
 msgctxt "UI_MENU_WHEEL"
 msgid "Racing wheel"
@@ -1644,10 +1674,12 @@ msgstr "%s помінялося місцями з %s"
 
 #. printf format: keep every %... conversion, in the same order.
 msgctxt "UI_NOTICE_PADS_MISSING"
-msgid "%d players need a controller each: %d connected. The keyboard only counts for player 1."
+msgid ""
+"%d players need a controller each: %d connected. The keyboard only counts for player 1: to play "
+"with it and one controller, turn on Keyboard + one controller (F1, Controls)."
 msgstr ""
-"Гравців: %d, кожному потрібен контролер; підключено: %d. Клавіатура враховується лише для гравця "
-"1."
+"%d гравцям потрібно по контролеру: підключено %d. Клавіатура рахується лише для гравця 1: щоб "
+"грати з нею й одним контролером, увімкніть «Клавіатура + один контролер» (F1, Керування)."
 
 msgctxt "UI_MENU_PADS"
 msgid "Controllers"
@@ -3996,6 +4028,13 @@ msgstr "Закрити гру"
 msgctxt "UI_OVERLAY_QUIT_APP"
 msgid "Quit application"
 msgstr "Вийти з програми"
+
+#. The in-game overlay: the line under the question "Restart game", before the game closes and starts again
+msgctxt "UI_OVERLAY_RESTART_BODY"
+msgid "Progress since the last save is lost. Settings that apply after a restart take effect."
+msgstr ""
+"Прогрес з останнього збереження буде втрачено. Налаштування, яким потрібен перезапуск, набудуть "
+"чинності."
 
 #. A card over the page when a mod's link could not be opened in the browser: its title, over the address
 msgctxt "UI_SHELL_URL_TITLE"

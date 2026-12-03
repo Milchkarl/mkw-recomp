@@ -359,26 +359,27 @@ static void engine_note(int state) {
 }
 
 // The libraries the upscaler, the frame generation engine and RenHDrum picked now need (tools/prepare/libs.tsv's
-// features), fetched beside the program when that pick changes (ui/launcher/libs_fetch.cpp): players had to download
-// and copy them by hand. Windows only, where the runtime loads them; DLSS only for an NVIDIA card, its licence's
-// condition.
+// features), fetched beside the program (on Linux into the game folder) when that pick changes
+// (ui/launcher/libs_fetch.cpp): players had to download and copy them by hand. DLSS only for an NVIDIA card, its
+// licence's condition. On Linux only DLSS and its frame generation: FSR 3.1 has no Linux library and RenHDrum
+// publishes no .so.
 static void libs_sync(void) {
-#ifdef _WIN32
     bool nv = g_gpu_n <= 0 || g_gpu_nvidia[gpu_index()];   // no list yet: the runtime still says when it cannot run
     const char *t = cfg_value("MKW_TEMPORAL"), *e = cfg_value("MKW_FG_ENGINE");
     bool fg = strcmp(cfg_value("MKW_FRAMEGEN"), "off") != 0;
     char want[64] = "";
     auto add = [&](const char *f) { snprintf(want + strlen(want), sizeof want - strlen(want), "%s%s", *want ? "," : "", f); };
     if (nv && !strcmp(t, "dlss")) add("dlss");
-    if (!strcmp(t, "fsr3")) add("fsr3");
     if (fg && nv && !strcmp(e, "dlss")) add("dlssg");
+#ifdef _WIN32
+    if (!strcmp(t, "fsr3")) add("fsr3");
     if (fg && !strcmp(e, "fsr3")) add("fsr3,fsr3fg");
     if (!strcmp(cfg_value("MKW_RENHDRUM"), "1")) add("renhdrum");
+#endif
     static char last[64];
     if (!strcmp(want, last)) return;
     snprintf(last, sizeof last, "%s", want);
     if (*want) libs_fetch_start(want);
-#endif
 }
 
 // engine_note, or what the download of feature (name: the engine's) is doing: its progress, its failure, or that the
@@ -571,6 +572,7 @@ static void tab_controls(float scale) {
     static const UiTextId shortcut[] = {UI_MENU_SHORTCUT_MINUS_PLUS, UI_MENU_SHORTCUT_GUIDE};
     opt_choice("MKW_MENU_SHORTCUT", UI_MENU_MENU_SHORTCUT, shortcut, 2, UI_MENU_MENU_SHORTCUT_DESC, nullptr,
                shortcut_guide_note());
+    opt_toggle("MKW_MENU_TOUCHPAD", UI_MENU_MENU_TOUCHPAD, UI_MENU_MENU_TOUCHPAD_DESC);   // input.c, live
     opt_toggle("MKW_MOTION", UI_MENU_MOTION, UI_MENU_MOTION_DESC);
     opt_slider("MKW_RUMBLE_STRENGTH", UI_MENU_RUMBLE_STRENGTH, 0, 300, UI_MENU_RUMBLE_STRENGTH_DESC, 10, "%.0f %%");
     opt_slider("MKW_RUMBLE_CURVE", UI_MENU_RUMBLE_CURVE, 0.2f, 1.5f, UI_MENU_RUMBLE_CURVE_DESC, 0.05f, "%.2f");
@@ -584,6 +586,7 @@ static void tab_controls(float scale) {
     opt_toggle("MKW_SWITCH2", UI_MENU_SWITCH2, UI_MENU_SWITCH2_DESC);   // input/switch2.c, at the next start
     opt_toggle("MKW_DSU", UI_MENU_DSU, UI_MENU_DSU_DESC);   // input/dsu.c, live
     opt_toggle("MKW_JOYCON_COMBINE", UI_MENU_JOYCON_COMBINE, UI_MENU_JOYCON_COMBINE_DESC);   // gfx_window_sdl.c, at the next start
+    opt_toggle("MKW_PAD_P2", UI_MENU_PAD_P2, UI_MENU_PAD_P2_DESC);   // input.c, live
     opt_slider("MKW_STICK_DEADZONE", UI_MENU_STICK_DEADZONE, 0, 40, UI_MENU_STICK_DEADZONE_DESC, 1, "%.0f %%");   // input.c
     opt_toggle("MKW_KEYBOARD_MOUSE", UI_MENU_KEYBOARD_MOUSE, UI_MENU_KEYBOARD_MOUSE_DESC);   // input.c, live
     opt_slider("MKW_MOUSE_SENS", UI_MENU_MOUSE_SENS, 0, 10, UI_MENU_MOUSE_SENS_DESC, 0.1f, "%.1f");

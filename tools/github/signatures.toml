@@ -247,3 +247,10 @@ issue = 1004
 wiki = "racing-wheel-crash-in-sdl3dll-right-after-pressing-play-reading-address-0x30"
 all = ["SDL3.dll+0x1d9de5", "reading address 0x30"]
 what = "with a force feedback wheel, the start screen and its wheel thread both free the wheel's effect at Play (`SDL3.dll+0x1d9de5`)"
+
+[[signature]]
+issue = 1031
+wiki = "amd-on-windows-stuck-at-the-warm-up-or-the-game-crawls-after-no-library-finished-in-20000-ms"
+all = ["pairs prewarm: no library finished in 20000 ms; the game starts"]
+fixed = "v0.1.22"
+what = "AMD's Windows driver never finishes some shader libraries of the prewarm, and the threads left in it starve the game (`speed 0.02x`)"

@@ -27,6 +27,11 @@ uv run --quiet tools/git/shared_helpers.py
 if git diff --cached --name-only | grep -qE '^(runtime/ui/launcher|tests/launcher)/'; then
     uv run --quiet pytest -q tests/launcher
 fi
+# cfg.c's tables (key-only rows in order, rows and defaults) are what the PR gate's tests check first: 60a6bc4b put
+# two keys out of order and stopped every PR's gate on main (02/12/2026).
+if git diff --cached --name-only | grep -qE '^(runtime/core/base/cfg\.c|tests/runtime/test_cfg)'; then
+    uv run --quiet pytest -q tests/runtime/test_cfg.py tests/runtime/test_cfg_bool.py
+fi
 # Docs that no longer match the repo (READMEs, links, progress bars): tools/docs/check.py lists them.
 uv run --quiet tools/docs/check.py
 # A maintainer's private notes, cloned as dev/ (ignored), bring their own checks.

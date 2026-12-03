@@ -110,6 +110,9 @@ int input_gamepads_running(void);
 // A gamepad arrived or left (SDL_EVENT_GAMEPAD_ADDED/REMOVED): the start screen calls this from its event loop so the
 // settings follow hotplug the same way; a no-op unless the gamepads are running (hotplug alone never starts them).
 void input_hotplug(void);
+// Before the start screen's SDL_Quit: the pads' thread (MKW_INPUT_THREAD) stopped and joined; the game's next poll
+// starts it again.
+void input_pads_stop(void);
 // input.c, for input_power.c: SDL's SDL_PowerState of the player's gamepad (-2 none), its name, joystick id and percent.
 int input_pad_power_sdl(int player, char *name, size_t name_size, uint32_t *id, int *percent);
 

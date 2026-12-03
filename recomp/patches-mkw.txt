@@ -157,6 +157,12 @@ site aspect main 168a624 ad408e82 94761a4f   # ldp q2, q3, [x20, #0x10] -> bl ho
 # main+0xd60a0: host_fx_view makes that copy and, for the screen effects (Knockout Tour's checkpoint rainbow, issue
 # #425), gives the GPU copy 16:9's x scale. The bl's return address is the original's.
 site aspect main d6160 949d5604 94cceb70    # bl memcpy -> bl host_fx_view (patch page + 0xf20)
+# nn::ui2d's pane global-matrix builder main+0x168defc (1.8.0's main+0x17f89f0, same pane fields): its only three
+# callers call host_pane_matrix (patches.c), which calls it and then places the list masks, the prompts and
+# (MKW_HUD_POSITION=edges) the HUD for a wider output (#959: the HUD stayed in the middle 16:9 on 1.0.0).
+site aspect main b10f0 94577383 94cd7f40       # bl main+0x168defc -> bl host_pane_matrix (patch page + 0xdf0)
+site aspect main 1681be4 940030c6 94763c83     # same
+site aspect main 168eba0 97fffcd7 94760894     # same
 
 # LAN play (MKW_LAN=1): the title menu's fourth entry is Wireless Play (ldn, the console's radio, which a PC does not
 # have) or LAN Play, after L+R and a left stick click on it. The page keeps that choice in a byte at +0x77c: its setup

@@ -3,7 +3,7 @@
 // tabs and the mods ask to open. No window, no Vulkan, no SDL, no settings: the host (overlay_host.cpp) owns those
 // and calls Frame on the present thread; a test calls it on a headless context.
 //
-// The tabs, left to right: Game (the picture, Continue, Quit game), every tab a mod registered for the overlay
+// The tabs, left to right: Game (the picture, Continue, Restart game, Quit game), every tab a mod registered for the overlay
 // (mkw_ui.h MKW_UI_TAB_OVERLAY, in the registry's order; there while the registration is, so one comes and goes with
 // its mod), Settings (pages::settings, the start screen's page), Mods (what is installed, and a mod's Options page).
 // A mod's tab and page are drawn by the start screen's renderer of descriptors (shell_modpage.h); a page that says
@@ -39,6 +39,9 @@ struct Picture {
 struct Services {
     void (*close)() = nullptr;                // Continue, Back: the menu closes (the view sees it as open = false)
     void (*quit)() = nullptr;                 // Quit game, once the player said yes (with to_start: Quit application)
+    // Restart game, once the player said yes: the game ends as Quit game ends it and starts again at once, so the
+    // settings read at start apply. Unset: no Restart game row.
+    void (*restart)() = nullptr;
     // Close game: the game ends and the start screen comes back. Set: the question before Quit game offers both,
     // Close game and Quit application. Unset (no start screen started this game): it asks about Quit game alone.
     void (*to_start)() = nullptr;
@@ -54,6 +57,7 @@ struct Text {
     std::string back_to_game = "Back to the Game", in_game = "In game";
     std::string resume = "Continue", quit = "Quit game", quit_body = "Progress since the last save is lost.";
     std::string close_game = "Close game", quit_app = "Quit application"; // the question's two answers (Services.to_start)
+    std::string restart = "Restart game", restart_body = "Progress since the last save is lost. Settings that apply after a restart take effect.";
     std::string mods_note = "Mods are turned on and off on the start screen.", mods_none = "No mods here.";
     std::string on = "On", off = "Off";
     std::string version; // under the picture: the port's version and the game's
@@ -87,6 +91,7 @@ class View {
     void Open(const std::string &page_id);
     void Back();     // the page over the tab goes; none: nothing
     void AskQuit();  // the question before Quit game
+    void AskRestart(); // the question before Restart game
     size_t Depth() const { return over_.size(); } // pages over the tab
     // The mod's page open as a drawer (mkw_ui.h MKW_UI_PRESENT_DRAWER) over the tab or the page over it:
     // "mod:<mod folder>/<page>", "" none. Back closes it; a page or tab asked while it is up closes it first.
@@ -143,7 +148,7 @@ class View {
     bool drawer_entered_ = false;
     std::vector<std::string> asks_;
     int ask_back_ = 0;
-    bool ask_quit_ = false;
+    bool ask_quit_ = false, ask_restart_ = false;
     std::map<std::string, std::unique_ptr<shell::ModPage>> pages_; // by tab key or the id of a page over a tab
     std::vector<UiReg> regs_;    // the mods' tabs at regs_version_ of the registry (and one empty record at the end)
     uint32_t regs_version_ = 0;

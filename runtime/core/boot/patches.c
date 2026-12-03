@@ -41,7 +41,7 @@
 #define DISPLAY_SET_HOST 0xf00   // patch page offset of host_display_set (set display, 1.8.0)
 #define LOGIC_HZ_HOST 0xde0      // patch page offset of host_logic_step (set logichz)
 #define LOGIC_IV_HOST 0xdd0      // patch page offset of host_logic_copy (set logichz)
-#define PANE_MATRIX_HOST 0xdf0   // patch page offset of host_pane_matrix (set aspect, 1.8.0), below race_scene.c's
+#define PANE_MATRIX_HOST 0xdf0   // patch page offset of host_pane_matrix (set aspect), below race_scene.c's
                                  // 0xe00-0xef0: race_scene.c, one per node (RT_RACE_HOST)
 // The guest functions the sets call or recognise, per game version (version.h; 1.0.0: main+0x233358 RenderBuffer
 // creation, main+0x8eb6b0 the render-buffer allocator setup that main+0x37b520 allocates from, main+0x67aa40 operator
@@ -569,14 +569,15 @@ static void ui_prompt_place(float *g, int ax, float scale) {
     }
 }
 
-// ---- The HUD and the menus' chrome at the screen edges (MKW_HUD_POSITION=edges, opt-in; 1.8.0)
+// ---- The HUD and the menus' chrome at the screen edges (MKW_HUD_POSITION=edges, opt-in; 1.0.0 and 1.8.0)
 // The 2D is fitted to the middle 16:9 of a wider or taller picture (host_ui_proj). Like CSS position: fixed, the HUD
 // and the menus' chrome (header and footer bands, title telops, button prompts) go to their own screen edge or corner,
 // and content (lists, grids, 3D previews, dialogs) stays in the middle. MKW places every pane by a translation from the
 // canvas centre (all origins C/C), so the layout carries no anchor to follow; these panes get their edge from tables.
 // 1. The layout. Each pane is classified by the layout it belongs to first: hud_layouts.h (build/obj/rt/, written by
-//    tools/build/build.py with recomp/hud_layouts.py from recomp/hud-layouts-180.tsv, the 1.8.0 layouts' signatures, and the reviewed
-//    recomp/hud-classes-180.tsv) gives every layout a class. A pane's layout is found from the root of its run-time
+//    tools/build/build.py with recomp/hud_layouts.py from recomp/hud-layouts-180.tsv and hud-layouts-100.tsv, the
+//    layouts' signatures in each version, and the reviewed recomp/hud-classes-180.tsv; 1.0.0's 218 layouts all exist in
+//    1.8.0, 36 with fewer panes) gives every layout a class. A pane's layout is found from the root of its run-time
 //    tree: the RootPane, the pane without a parent (+0x18). Its signature is the sum of a hash of its size and of each
 //    distinct (depth, name) of the panes at depths 1 to 3 below it (a part pane's run-time children are its part layout's top panes),
 //    from each pane's intrusive child list (head at +0x20, linked through each child's +0x08). It is computed when
@@ -864,13 +865,21 @@ static int hud_layout_of(uint64_t pane, int *depth) {
     return pane_parent(root) ? -1 : hud_layout_of_root(root, root == pane);
 }
 
-// The anchors' layouts as indices into hud_layouts (resolved once)
+// The anchors' layouts, resolved once, as the first row of their name: a layout can have a row per game version (its
+// 1.0.0 signature after its 1.8.0 one), and hud_canon maps every row to the first of its name
+#define HUD_NLAYOUTS (sizeof hud_layouts / sizeof *hud_layouts)
 static int hud_anchor_layout[sizeof hud_anchors / sizeof *hud_anchors];
+static int hud_canon[HUD_NLAYOUTS];
 
 static void hud_resolve(void) {
+    for (int k = 0; k < (int)HUD_NLAYOUTS; k++) {
+        hud_canon[k] = k;
+        for (int j = 0; j < k; j++)
+            if (!strcmp(hud_layouts[j].name, hud_layouts[k].name)) { hud_canon[k] = j; break; }
+    }
     for (size_t i = 0; i < sizeof hud_anchors / sizeof *hud_anchors; i++) {
         hud_anchor_layout[i] = -1;
-        for (int k = 0; k < (int)(sizeof hud_layouts / sizeof *hud_layouts); k++)
+        for (int k = 0; k < (int)HUD_NLAYOUTS && hud_anchor_layout[i] < 0; k++)
             if (!strcmp(hud_layouts[k].name, hud_anchors[i].layout)) hud_anchor_layout[i] = k;
     }
 }
@@ -882,7 +891,8 @@ static const HudAnchor *hud_anchor_of(uint64_t pane, int layout, int depth) {
     uint64_t parent = pane_parent(pane);
     if (!parent) return NULL;
     for (size_t i = 0; i < sizeof hud_anchors / sizeof *hud_anchors; i++)
-        if (hud_anchor_layout[i] == layout && hud_anchors[i].depth == depth && !strncmp(name, hud_anchors[i].pane, 24) &&
+        if (hud_anchor_layout[i] == hud_canon[layout] && hud_anchors[i].depth == depth &&
+            !strncmp(name, hud_anchors[i].pane, 24) &&
             !strncmp(pane_name(parent), hud_anchors[i].parent, 24))
             return &hud_anchors[i];
     return NULL;
@@ -1032,7 +1042,7 @@ static void hud_dock(uint64_t pane, float *g, int layout, int depth) {
     g[3] += dx, g[7] += dy;
 }
 
-// In place of the 1.8.0 calls of nn::ui2d's pane global-matrix builder (pane, draw info; version.c pane_matrix_fn):
+// In place of the calls of nn::ui2d's pane global-matrix builder (pane, draw info; version.c pane_matrix_fn):
 // the builder itself, then a list mask, a prompt or (MKW_HUD_POSITION=edges) a race HUD piece placed for an output
 // that is not 16:9. Children built after it multiply by its matrix.
 static void host_pane_matrix(Cpu *c) {

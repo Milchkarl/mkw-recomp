@@ -43,7 +43,7 @@ static int frames_open(void) {
 void frames_row(uint64_t frame, uint64_t interval_ns, const uint64_t wait_ns[PERF_N], uint64_t replay_ns) {
     if (!state) state = frames_open();
     if (state < 0 || !interval_ns) return;   // the first present has no interval
-    int64_t world = frame_step_world_us();
+    int64_t world = frame_ab_clock_us();   // tools/runner/abstat.py's blocks: the clock rt_ab splits
     fprintf(out, "%llu\t%.1f\t%.3f\t%d\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu", (unsigned long long)frame,
             world < 0 ? -1.0 : world / 1e3, (double)plat_now_ns() / 1e6, rt_ab(), (unsigned long long)(interval_ns / 1000),
             (unsigned long long)(replay_ns / 1000), (unsigned long long)(wait_ns[PERF_PIPE] / 1000),

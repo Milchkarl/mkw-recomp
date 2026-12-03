@@ -19,6 +19,7 @@ AArch64 (--target linux-aarch64): the same AppImage from build/dist/linux-aarch6
 
 Usage: uv run tools/build/release.py --target linux|linux-aarch64|windows --version 0.1.0
        writes build/release/mkw-recomp-<version>-x86_64.AppImage, -aarch64.AppImage or -windows-x64.zip
+       --cpu noavx2 (x86-64): -x86_64-noavx2.AppImage or -windows-x64-noavx2.zip, for CPUs without AVX2
 """
 
 import argparse
@@ -168,8 +169,10 @@ def launcher_manifest(version: str, *, windows: bool) -> str:
     return json.dumps(manifest, indent=2) + "\n"
 
 
-def linux(dist: Path, version: str, arch: str = "x86_64") -> Path:
-    exe = dist / "mkw"
+def linux(dist: Path, version: str, arch: str = "x86_64", noavx2: bool = False) -> Path:
+    """The AppImage. noavx2 (x86_64): the package for CPUs without AVX2 (#82, discussion #833), as windows() does: mkw
+    built for x86-64-v2 (build/dist/linux-noavx2) and setup/cpu-level naming v2."""
+    exe = ROOT / "build/dist/linux-noavx2/mkw" if noavx2 else dist / "mkw"
     glibc = subprocess.run(["objdump", "-T", str(exe)], capture_output=True, text=True, check=True).stdout
     newest = max((tuple(map(int, v.split("."))) for v in set(_glibc_versions(glibc))), default=(0, 0))
     if newest > (2, 31):  # built against the machine's glibc: the AppImage would need that glibc or newer
@@ -180,6 +183,8 @@ def linux(dist: Path, version: str, arch: str = "x86_64") -> Path:
     shutil.copy2(exe, app / "mkw")
     (app / "recomplauncher.json").write_text(launcher_manifest(version, windows=False), encoding="utf-8")
     shutil.copytree(dist / "setup", app / "setup", symlinks=True)
+    if noavx2:
+        (app / "setup/cpu-level").write_text("v2\n")
     bundle_libs(exe, app / "lib")
     licenses(app / "licenses")
     check_no_game(app)
@@ -191,7 +196,7 @@ def linux(dist: Path, version: str, arch: str = "x86_64") -> Path:
     # this machine's appimagetool packs either architecture; the runtime is the target's
     tool, runtime = fetch(*PINS["appimagetool"]), fetch(*PINS["runtime" if arch == "x86_64" else f"runtime-{arch}"])
     tool.chmod(0o755)
-    out = OUT / f"mkw-recomp-{version}-{arch}.AppImage"
+    out = OUT / f"mkw-recomp-{version}-{arch}{'-noavx2' if noavx2 else ''}.AppImage"
     # appimagetool is an AppImage itself: extracted and run, no FUSE in a container. Into a .part then renamed: an
     # AppImage of the same name still mounted (a test of it) made mksquashfs fail with "Text file busy" (09/11/2026).
     env = dict(os.environ, ARCH=arch, APPIMAGE_EXTRACT_AND_RUN="1")
@@ -237,10 +242,10 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--target", choices=("linux", "linux-aarch64", "windows"), default="linux")
     ap.add_argument("--version", required=True, help="the release's version, e.g. 0.1.0 (the tag without its v)")
-    ap.add_argument("--cpu", choices=("v3", "noavx2"), default="v3", help="windows: noavx2 = the package for CPUs without AVX2")
+    ap.add_argument("--cpu", choices=("v3", "noavx2"), default="v3", help="x86-64: noavx2 = the package for CPUs without AVX2")
     args = ap.parse_args()
-    if args.cpu == "noavx2" and args.target != "windows":
-        ap.error("--cpu noavx2 is only for --target windows so far")
+    if args.cpu == "noavx2" and args.target == "linux-aarch64":
+        ap.error("--cpu noavx2 is for x86-64 (--target linux or windows)")
     dist = ROOT / "build/dist" / args.target
     if not (dist / "setup").is_dir():
         sys.exit(f"{dist}/setup missing: uv run tools/build/dist.py --target {args.target} first")
@@ -250,7 +255,7 @@ def main() -> None:
     else:
         arch = "aarch64" if args.target == "linux-aarch64" else "x86_64"
         sysroot.use_arch(arch)
-        out = linux(dist, args.version, arch)
+        out = linux(dist, args.version, arch, args.cpu == "noavx2")
     print(f"{out}: {out.stat().st_size / 2**20:.0f} MiB")
 
 

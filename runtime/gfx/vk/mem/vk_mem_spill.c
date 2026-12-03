@@ -8,6 +8,9 @@
 // imports a pool half spilled; the order pool_lock then frz_lock is lazy_back's own. Each step first hands the write
 // watch's marks of its pages to the generation table (vk_mem_changed), outside pool_lock: a page still marked written
 // is not spilled (memory_spill.c), and dropping it would lose a write the texture checks have not seen.
+// MKW_MEM_SPILL_MIB_S (default 32; 0 no limit): the sweep spills at most that many MiB a second. At a race's
+// start it found 40-120 MiB at once, and spilling them in one go held frz_lock and pool_lock through the game's first
+// race frames: a 58-108 ms frame, growing with the amount (Steam Machine, 4 players). Spread out, each step waits its turn.
 #include <stdlib.h>
 #include <string.h>
 
@@ -52,6 +55,7 @@ static void sweep_main(void *arg) {
     int cap = 0;
     int64_t last[5] = {0};
     uint32_t sweep_ms = knob_ms("MKW_MEM_SPILL_SWEEP_MS", 5000), age_ms = knob_ms("MKW_MEM_SPILL_AGE_MS", 10000);
+    uint32_t mib_s = knob_ms("MKW_MEM_SPILL_MIB_S", 32);
     __atomic_store_n(&spill_any, (int)knob_ms("MKW_MEM_SPILL_ANY", 0) != 0, __ATOMIC_RELAXED);
     for (;;) {
         plat_sleep_ms(sweep_ms);
@@ -66,16 +70,24 @@ static void sweep_main(void *arg) {
             c[n++] = (Cand){r->key, r->lo, r->lo + r->size};
         }
         plat_mutex_unlock_shared(&pool_lock);
-        uint64_t done = 0;
+        uint64_t done = 0, t0 = plat_now_ns(), steps_ns = 0;
         for (int i = 0; i < n; i++)
-            for (uint64_t a = c[i].lo; a < c[i].hi; a += STEP)
-                done += spill_step(c[i].key, a, c[i].hi - a > STEP ? a + STEP : c[i].hi);
+            for (uint64_t a = c[i].lo; a < c[i].hi; a += STEP) {
+                uint64_t s0 = plat_now_ns();
+                uint64_t d = spill_step(c[i].key, a, c[i].hi - a > STEP ? a + STEP : c[i].hi);
+                steps_ns += plat_now_ns() - s0;
+                done += d;
+                if (!d || !mib_s) continue;
+                uint64_t due = t0 + done * 1000000000ull / ((uint64_t)mib_s << 20), at = plat_now_ns();   // pace
+                if (due > at + 1000000) plat_sleep_ms((uint32_t)((due - at) / 1000000));
+            }
         int64_t s[5];
         mem_spill_stats(s);
         if (memcmp(s, last, sizeof s)) {
-            rt_log("mem: spill: %.1f MiB out now (+%.1f this sweep, %d pools); so far spilled %.1f MiB (all-zero %.1f), "
-                   "filled back by an access %.1f MiB, by a thaw %.1f MiB",
-                   s[0] / 256.0, done / 1048576.0, n, s[1] / 256.0, s[2] / 256.0, s[3] / 256.0, s[4] / 256.0);
+            rt_log("mem: spill: %.1f MiB out now (+%.1f this sweep, %d pools, %.1f ms in steps over %.1f s, longest lock "
+                   "%.2f ms); so far spilled %.1f MiB (all-zero %.1f), filled back by an access %.1f MiB, by a thaw %.1f MiB",
+                   s[0] / 256.0, done / 1048576.0, n, steps_ns / 1e6, (plat_now_ns() - t0) / 1e9,
+                   mem_spill_hold_max_us() / 1000.0, s[1] / 256.0, s[2] / 256.0, s[3] / 256.0, s[4] / 256.0);
             memcpy(last, s, sizeof s);
         }
     }

@@ -132,3 +132,12 @@ int plat_file_atomic_cleanup(const char *path) {
     plat_file_list(s.dir, ".tmp", stale_tmp, &s);
     return s.n;
 }
+
+#ifndef _WIN32
+// Windows only (win32_wer.c): Linux keeps no such record for a process
+int plat_last_crash_record(const char *exe_name, unsigned max_age_hours, char *out, size_t cap) {
+    (void)exe_name, (void)max_age_hours;
+    if (cap) out[0] = 0;
+    return 0;
+}
+#endif

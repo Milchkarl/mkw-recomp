@@ -52,7 +52,7 @@ static bool Near(const Rect &a, const Rect &b, float eps = 0.01f) { return Near(
 
 // ---------------------------------------------------------------- the runtime around the view
 static struct World {
-    int closes = 0, quits = 0, to_starts = 0, mods_asked = 0;
+    int closes = 0, quits = 0, to_starts = 0, restarts = 0, mods_asked = 0;
     bool settings_held = false; // settings_modal()
     std::string status;
     // what the stub Settings page saw
@@ -107,6 +107,7 @@ void settings(Ui &ui, const ShellCtx &ctx, PageRect r) {
 static void CloseStub() { W.closes++; }
 static void QuitStub() { W.quits++; }
 static void ToStartStub() { W.to_starts++; }
+static void RestartStub() { W.restarts++; }
 static bool g_from_start = false; // the next view's game was started by a start screen (Services.to_start)
 static std::vector<overlay::ModLine> ModsStub() {
     W.mods_asked++;
@@ -121,6 +122,7 @@ static ImTextureID TextureStub(uint32_t handle) {
 static overlay::Services Stubs() {
     overlay::Services s;
     s.close = CloseStub, s.quit = QuitStub, s.mods = ModsStub, s.status = StatusStub, s.profile = ProfileStub, s.texture = TextureStub;
+    s.restart = RestartStub;
     if (g_from_start) s.to_start = ToStartStub;
     return s;
 }
@@ -443,6 +445,28 @@ static void test_close_game() {
     b.Press(Pad::Accept);
     CHECK(W.quits == 1 && W.to_starts == 1 && !b.ui.AnyModal());
     CHECK(W.closes == 0); // neither answer is the menu's own close
+}
+
+// Restart game (discussion #1020) asks first: Cancel does nothing, Restart game asks the host once; neither is the
+// menu's own close or Quit game.
+static void test_restart_game() {
+    Bench b;
+    b.Open();
+    const int quits = W.quits, closes = W.closes, restarts = W.restarts;
+    const auto ask = [&] {
+        b.ui.SetFocus("ov.game.restart");
+        b.Frame();
+        b.Press(Pad::Accept);
+        CHECK(b.ui.ModalOpen("ov.restart") && W.restarts == restarts);
+    };
+    ask();
+    b.Press(Pad::Back); // Cancel
+    CHECK(!b.ui.AnyModal() && W.restarts == restarts);
+    ask();
+    b.Press(Pad::Up); // from Cancel: Restart game
+    b.Press(Pad::Accept);
+    CHECK(W.restarts == restarts + 1 && !b.ui.AnyModal());
+    CHECK(W.quits == quits && W.closes == closes);
 }
 
 static void test_tabs() {
@@ -971,6 +995,7 @@ int main(int argc, char **argv) {
     test_anim();
     test_open_close();
     test_close_game();
+    test_restart_game();
     test_tabs();
     test_mod();
     test_extras();

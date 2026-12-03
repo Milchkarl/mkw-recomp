@@ -221,6 +221,7 @@ int mem_spill_on(void);
 uint64_t mem_spill(uint64_t lo, uint64_t hi);
 void mem_spill_reserve(uint64_t bytes);                    // free bytes the spill file leaves on its volume (2 GiB)
 int64_t mem_spill_pages(void);                             // pages spilled now
+int64_t mem_spill_hold_max_us(void);   // the longest frz_lock hold of a spill chunk since the last call
 void mem_spill_stats(int64_t out[5]);                      // spilled now; totals: spilled, of them zero, filled by an
                                                            // access, filled by a thaw
 // MKW_EARLY_READ=1 (memory_early.c, a diagnosis): the pages a submit's GPU work writes are watched from the submit
@@ -338,6 +339,8 @@ void rt_patch_hosts(void);                                 // before the dispatc
 void rt_patch_switch(int set, int on);                     // at run time (live settings): each site takes the new code
                                                            // the next time it runs
 int64_t frame_step_world_us(void);                         // game time since the phase MKW_SEQ_UNTIL waits for, -1 before
+int64_t frame_ab_clock_us(void);                           // the A/B blocks' clock: that one, or without MKW_SEQ_UNTIL
+                                                           // from the first race's first frame; -1 before
 void ctl_init(void);                                       // MKW_CTL=<fifo>: commands to the running game (ctl.c)
 void ctl_run(char *line);                                  // one ctl command now (MKW_SEQ_CTL, seqwatch.c)
 void rt_shot_request(const char *path);                    // the next presented frame to path, full size (boot.c)
@@ -348,7 +351,7 @@ int frame_logic_hz_set(void);                              // game.c: MKW_LOGIC_
 int frame_logic_hz(void);                                  // game.c MKW_LOGIC_HZ: game steps and vsync ticks a second (60)
 void frame_logic_hz_60(void);                              // patches.c: the version has no logichz set, 60 whatever it says
 void frame_logic_hz_reread(void);                          // probes: the next frame_logic_hz reads MKW_LOGIC_HZ again
-// In-launch A/B measurement: MKW_AB=<seconds> splits the world clock (frame_step_world_us) into blocks of that much
+// In-launch A/B measurement: MKW_AB=<seconds> splits the A/B clock (frame_ab_clock_us) into blocks of that much
 // game time in the order A B B A (repeated; B A A B with MKW_AB_INVERT=1); rt_ab() is 1 in the B blocks, 0 in A
 // blocks, before the world clock and without MKW_AB. rt_knob(name, def) reads the switch MKW_<name> once per call
 // (def when unset): 0 off, 2 for "ab" (on in the B blocks only), 3 for "ba" (on in the A blocks only: a switch that is
@@ -424,6 +427,9 @@ void rt_boot(void);                                        // boot.c
 // the game's process for it (the saves are finished and the mods' on_exit ran before the call).
 int rt_from_start_screen(void);
 _Noreturn void rt_back_to_start(void);
+// Restart game (main.c): the game again in a new process, straight in, with the same arguments; called as
+// rt_back_to_start is. When that cannot start, the player is told and this one ends.
+_Noreturn void rt_restart_game(void);
 // Modes of mkw. main.c has run mem_init and parsed the paths; each mode calls ldr_load itself if it needs the
 // modules, registers its host functions, then seals (hostfn_seal, or implicitly at the first rt_call). Return the
 // process exit code.

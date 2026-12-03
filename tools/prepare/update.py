@@ -48,7 +48,10 @@ ASSET_SUFFIX = {  # tools/build/release.py's names
     "linux-aarch64": "-aarch64.AppImage",
     "windows": "-windows-x64.zip",
 }
-NOAVX2_SUFFIX = {"windows": "-windows-x64-noavx2.zip"}  # the package for CPUs without AVX2 (release.py --cpu noavx2)
+NOAVX2_SUFFIX = {  # the package for CPUs without AVX2 (release.py --cpu noavx2)
+    "linux": "-x86_64-noavx2.AppImage",
+    "windows": "-windows-x64-noavx2.zip",
+}
 CLEAN_WAIT = 20  # s
 RELEASES_KEPT = 20  # the newest releases the What's new page shows (runtime/ui/pages/whats_new/whats_new.cpp)
 OLD_SUFFIX = ".old"  # what the launcher renames the replaced files to (Windows: a running exe cannot be removed)

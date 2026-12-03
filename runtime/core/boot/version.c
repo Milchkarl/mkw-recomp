@@ -70,6 +70,7 @@ static const RtVersion versions[] = {
         .aspect_first_lr = 0x460d44,
         .fov_entry_x = 24,   // main+0x45fba4: fmul s8, s0, s13, entry in x24
         .fov_half_v = 13,
+        .pane_matrix_fn = 0x168defc,   // 1.8.0's 17f89f0: its three callers, as there (#959)
         .ui_focus_fn = 0xce8564,
         .race_events = RACE_EVENTS(0x316e2a0, 0x3172538, 0x3177780, 0x316ac10, 0x316dfb0, 0x31697c0, 0x3169910,
                                    0x3174f08, 0x3176490, 0x316c268, 0x316f400, 0x316cf10, 0x3165fe0, 0x316e100),

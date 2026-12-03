@@ -15,13 +15,29 @@ sys.path.insert(0, str(ROOT / "recomp"))
 import hud_layouts  # noqa: E402
 import patches  # noqa: E402
 
-PANE_SITES = {0x2F65C4: 0x9454090B, 0x17EC8E8: 0x94003042, 0x17F9724: 0x97FFFCB3}  # bl main+0x17f89f0
+# per version: its table, its patch page, its builder and the calls of it
+PANE_SITES = {
+    "1.8.0": (
+        "patches-mkw-180.txt",
+        0x37F0000,
+        0x17F89F0,
+        {0x2F65C4: 0x9454090B, 0x17EC8E8: 0x94003042, 0x17F9724: 0x97FFFCB3},
+    ),
+    "1.0.0": (
+        "patches-mkw.txt",
+        0x3410000,
+        0x168DEFC,
+        {0xB10F0: 0x94577383, 0x1681BE4: 0x940030C6, 0x168EBA0: 0x97FFFCD7},
+    ),
+}
 
 
-def test_pane_matrix_sites_call_the_builder_and_the_registered_hook():
+@pytest.mark.parametrize("ver", PANE_SITES)
+def test_pane_matrix_sites_call_the_builder_and_the_registered_hook(ver):
+    name, page, builder, sites = PANE_SITES[ver]
     table = patches.load(
-        ROOT / "recomp/patches-mkw-180.txt",
-        [("main", 0, 0x37F0000), ("subsdk0", 0x5000000, 0), ("subsdk1", 0x6000000, 0), ("sdk", 0x7000000, 0)],
+        ROOT / "recomp" / name,
+        [("main", 0, page), ("subsdk0", 0x5000000, 0), ("subsdk1", 0x6000000, 0), ("sdk", 0x7000000, 0)],
     )
     source = (ROOT / "runtime/core/boot/patches.c").read_text()
     host = int(re.search(r"#define PANE_MATRIX_HOST (0x[0-9a-f]+)", source)[1], 16)
@@ -29,12 +45,12 @@ def test_pane_matrix_sites_call_the_builder_and_the_registered_hook():
     hosts = re.findall(r"#define \w+_HOST (0x[0-9a-f]+)", source)
     assert len(hosts) == len(set(hosts)) and host < 0xE00  # race_scene.c's hosts start at 0xe00
     version = (ROOT / "runtime/core/boot/version.c").read_text()
-    builder = int(re.search(r"\.pane_matrix_fn = (0x[0-9a-f]+)", version)[1], 16)
-    for site, word in PANE_SITES.items():
+    assert f".pane_matrix_fn = {builder:#x}," in version
+    for site, word in sites.items():
         k, replacement, guard = table.sites["main"][site]
         assert table.sets[k][0] == "aspect" and guard == word and len(replacement) == 1
         assert patches.branch_target(word ^ 0x80000000, site) == builder  # the original calls the builder
-        assert replacement[0] >> 26 == 0x25 and patches.branch_target(replacement[0] ^ 0x80000000, site) == 0x37F0000 + host
+        assert replacement[0] >> 26 == 0x25 and patches.branch_target(replacement[0] ^ 0x80000000, site) == page + host
         module = SimpleNamespace(base=0, in_text=lambda _: True, word=lambda _, w=word: w)
         patches.check(patches.Table(table.sets, {"main": {site: table.sites["main"][site]}}), module, "main")
 
@@ -80,9 +96,12 @@ static int race_scene_on(void) { return getenv("RACE") != 0; }
     # the pane-matrix hook with everything it calls: the masks, the prompts and the screen-edge HUD
     # inline here; build.py writes it to build/obj/rt/hud_layouts.h for the runtime
     code += hud_layouts.header_text().replace("#pragma once\n", "")
-    code += 'static const char *cfg_get(const char *key) { (void)key; return NULL; }\n'
+    code += "static const char *cfg_get(const char *key) { (void)key; return NULL; }\n"
     code += source[source.index("#define UI_MASK_REST") : source.index("static void host_ui_proj(Cpu *c)")]
-    code += "\n".join(function(source, name) for name in ("is_16x9", "ui_full_screen", "aspect_ui_fit", "ui_tall_backdrop", "host_ui_proj"))
+    code += "\n".join(
+        function(source, name)
+        for name in ("is_16x9", "ui_full_screen", "aspect_ui_fit", "ui_tall_backdrop", "host_ui_proj")
+    )
     code += r"""
 // argv: scale name parent_name above x width split [y]; above: the panes over the parent up to the RootPane (0: the
 // parent is a root). Env ICON=x,y: then a MapIcon root's N_All_00 at x,y is built too and its translation printed.
@@ -210,7 +229,9 @@ def test_prompts_keep_their_corner_and_their_16x9_shape_on_taller_outputs(masks,
     assert gy / scale == pytest.approx(1) and ty / scale == pytest.approx(y - 540 * (1 / scale - 1))
 
 
-@pytest.mark.parametrize("name,parent", [("L_Key_02", "A_alignment_00"), ("A_Align_00", "N_All_00"), ("L_Key_00", "N_Key_00")])
+@pytest.mark.parametrize(
+    "name,parent", [("L_Key_02", "A_alignment_00"), ("A_Align_00", "N_All_00"), ("L_Key_00", "N_Key_00")]
+)
 def test_other_key_guides_keep_their_matrix(masks, name, parent):
     *_, gx, px, tx, gy, ty = run(masks, 1.333, name, parent, 0, 500, split=0, y=-500)
     assert (gx, tx, gy, ty) == (1, 500, 1, -500)
