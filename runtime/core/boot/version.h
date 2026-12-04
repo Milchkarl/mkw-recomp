@@ -19,7 +19,7 @@ typedef struct { const char *name; uint64_t name_slot; int role; } RtRaceEvent;
 #define RT_RACE_HOST 0xe00   // patch page offset of race_scene.c's first host function, one every 0x10 (patches.c)
 
 typedef struct {
-    int number;                // RtGame.version: 100, 180
+    int number;                // RtGame.version: 100, 180, 190
     const char *display;       // as the game shows it (nn::oe::GetDisplayVersion): "1.0.0"
     int output_lines;          // the output height GraphicsSystem fixes in code at 16:9 (set output): 1440, 2160
     int final_at_screen;       // 1: the last pass draws the picture at the screen render's size into the window

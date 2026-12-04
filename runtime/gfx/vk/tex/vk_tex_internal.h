@@ -23,6 +23,7 @@ typedef struct Tex {
     tex_t t;                      // the newest texture object seen with this key
     TexVkFormat f;
     VmaAllocation alloc;          // own memory; NULL when bound into pool memory
+    uint8_t place;                // TEX_PLACE_*: whose blocks alloc is in (vma_image), for the memory priorities
     VmaAllocation bound_to;       // the pool memory it is bound into
     uint32_t wgen;                // page generation of the last upload check
     uint64_t texpre_ticket;       // vk_texpre.c: the queued cache read that filled it (0 none), checked by make_fresh

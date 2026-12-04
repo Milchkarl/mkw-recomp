@@ -178,6 +178,53 @@ void vk_texture_stats(uint64_t *images, uint64_t *uploads, uint64_t *reuploads) 
     unlock();
 }
 
+// The memory priority thread's view (vk_mem_prio.c): one entry per VkDeviceMemory of the textures' own memory in the
+// reserve or the texture pool. Under tex_lock, and fn runs under it too: an entry leaves by_key under the lock before
+// its memory is freed (destroy_idle defers the free), so every block handed to fn is still allocated. The table is
+// kept between calls (the lock guards it); a few hundred blocks at most.
+void vk_texture_mem_blocks(VkMemBlockFn fn, void *arg, uint32_t cold_submits) {
+    static VkMemBlock *tab;   // open addressing on mem; n_tab slots, a power of two
+    static uint32_t n_tab;
+    static VkMemBlock *out;
+    VkCtx *c = vk_ctx();
+    if (!c) return;
+    lock();
+    uint32_t used = 0;
+    if (tab) memset(tab, 0, sizeof *tab * n_tab);
+    for (uint32_t i = 0; i < by_key.cap; i++) {
+        const Tex *e = by_key.vals[i];
+        if (!e || !e->alloc || e->place == TEX_PLACE_DEFAULT) continue;
+        if (2 * (used + 1) > n_tab) {   // grow to keep the table at most half full; re-insert what is there
+            uint32_t n2 = n_tab ? n_tab * 2 : 256;
+            VkMemBlock *t2 = calloc(n2, sizeof *t2);
+            if (!t2) rt_fatal("vk: out of memory for the memory priority table");
+            for (uint32_t j = 0; j < n_tab; j++) {
+                if (!tab[j].mem) continue;
+                uint32_t h = (uint32_t)(((uint64_t)(uintptr_t)tab[j].mem * 0x9e3779b97f4a7c15ull) >> 32) & (n2 - 1);
+                while (t2[h].mem) h = (h + 1) & (n2 - 1);
+                t2[h] = tab[j];
+            }
+            free(tab), free(out);
+            tab = t2, n_tab = n2;
+            if (!(out = malloc(sizeof *out * n_tab))) rt_fatal("vk: out of memory for the memory priority table");
+        }
+        VmaAllocationInfo2 ai;
+        vmaGetAllocationInfo2(c->vma, e->alloc, &ai);
+        VkDeviceMemory mem = ai.allocationInfo.deviceMemory;
+        if (!mem) continue;
+        uint32_t h = (uint32_t)(((uint64_t)(uintptr_t)mem * 0x9e3779b97f4a7c15ull) >> 32) & (n_tab - 1);
+        while (tab[h].mem && tab[h].mem != mem) h = (h + 1) & (n_tab - 1);
+        VkMemBlock *b = &tab[h];
+        if (!b->mem) *b = (VkMemBlock){.mem = mem, .bytes = ai.blockSize, .place = e->place}, used++;
+        if (!e->released && (uint32_t)(submit_epoch - e->seen) < cold_submits) b->hot = 1;
+    }
+    uint32_t n = 0;
+    for (uint32_t j = 0; j < n_tab; j++)
+        if (tab[j].mem) out[n++] = tab[j];
+    fn(out, n, arg);
+    unlock();
+}
+
 void vk_texture_census(VkTexCensus *s) {
     VkCtx *c = vk_ctx();
     memset(s, 0, sizeof *s);

@@ -54,9 +54,9 @@ which starts `tools/prepare/prepare.py` as a child process and reads one event p
 
 | Step | In | Out |
 |---|---|---|
-| check | a dump (loose `exefs/` + `romfs/`, a `.nup` or a `.nx`) | game version, from the build id of `exefs/main` (1.0.0 or 1.8.0); RomFS must hold at least 95 % of that version's files |
+| check | a dump (loose `exefs/` + `romfs/`, a `.nup` or a `.nx`) | game version, from the build id of `exefs/main` (1.0.0, 1.8.0 or 1.9.0); RomFS must hold at least 95 % of that version's files |
 | exefs / romfs | the dump | copied into the game folder, or RomFS linked (a `.nup` is read in place) |
-| generate | NSOs `main`, `subsdk0`, `sdk` (1.8.0 adds `subsdk1`) | C in chunks: one `void f_<addr>(Cpu *c)` per guest function plus a sorted address table, `layout.h`, `patches.h` |
+| generate | NSOs `main`, `subsdk0`, `sdk` (1.8.0 and 1.9.0 add `subsdk1`) | C in chunks: one `void f_<addr>(Cpu *c)` per guest function plus a sorted address table, `layout.h`, `patches.h` |
 | compile | that C | `mkwgame.so` / `mkwgame.dll` and its id |
 | shaders | `romfs/Shader` and the NSOs | `spirv/<key>.{glsl,spv,res.json}`, `pipeline-pairs.bin`, `shaders.pack` |
 | warm | `spirv/` and the pairs | the driver pipeline cache (`mkw --prewarm`, about a minute) |

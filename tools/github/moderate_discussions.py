@@ -58,7 +58,7 @@ TEXT = {
     "`logs/mkw.log` there if it still happens on the [latest release]({repo_url}/releases/latest). This discussion "
     "is closed.",
     "fixed": ", fixed in {fixed}",
-    "game": "Only Mario Kart World 1.0.0 or 1.8.0 dumped from your own console is supported; nothing of the game is "
+    "game": "Only Mario Kart World 1.0.0, 1.8.0 or 1.9.0 dumped from your own console is supported; nothing of the game is "
     "shared here, and requests for it, its files or keys are closed.",
 }
 

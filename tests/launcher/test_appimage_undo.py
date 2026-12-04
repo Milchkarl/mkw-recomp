@@ -30,6 +30,7 @@ bool plat_file_exists(const char *path) {
 bool write_lines(const char *, const char *, const char *) { ++metadata_writes; return true; }
 bool write_mark(const char *, const char *, const char *) { ++metadata_writes; return true; }
 void rt_log(const char *, ...) {}
+static void backup_saves(const char *, const char *) {}
 """
 
 DRIVER = r"""

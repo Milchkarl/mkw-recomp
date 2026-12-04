@@ -412,6 +412,7 @@ void destroy_rec(VkCtx *c, PoolRec *r) {
             if (r->chunks[i].alloc) vk_guard_dead("physical pool chunk", (uint64_t)(uintptr_t)r->chunks[i].buf,
                                                   r->lo + i * phys_chunk(), r->chunks[i].use);
     }
+    if (r->mheld) vk_mem_prio_hold(r->mheld, 0), r->mheld = VK_NULL_HANDLE;   // before its block can go
     if (r->mbuf) vmaDestroyBuffer(c->vma, r->mbuf, r->malloc_);
     if (r->smap) mem_untrap(r->import_lo, r->import_hi - r->import_lo);   // trapped pages take their bytes from it
     if (r->salloc) vmaDestroyBuffer(c->vma, r->buf, r->salloc), r->buf = VK_NULL_HANDLE;

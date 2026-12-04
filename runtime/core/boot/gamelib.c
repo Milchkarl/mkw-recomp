@@ -73,6 +73,14 @@ int rt_game_present(void) {
     return ok;
 }
 
+// How many code changes of mods (exefs/ .ips, .pchtxt) the game code was built with: hacks_lock reports them (plugin
+// API 7, MKW_HACK_CODE_MODS). Not fatal without tables, as rt_game is: a plugin may ask from mkw_plugin_init, before
+// the game code loads, and a run without tables stops at that load anyway.
+int rt_game_code_mods(void) {
+    const RtGame *g = game ? game : find(NULL);
+    return g ? g->nimage_patches : 0;
+}
+
 void rt_fnprof_set(int on) { *rt_game()->fnprof = on; }
 
 int rt_linked_modules(RtModule *out, int max) {

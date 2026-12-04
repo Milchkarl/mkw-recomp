@@ -45,9 +45,11 @@ typedef struct PoolRec {
     uint8_t untracked;                 // the last dirty scan found no write watch over it
     // VRAM mirror (POOL_IMPORT, "VRAM mirror" below). mstate and mbuf change on the replay thread only.
     uint8_t mstate;                    // MS_NONE until the first buffer use, then MS_ON or MS_REFUSED
+    VkDeviceMemory mheld;              // MS_ON in a texture pool block: the block vk_mem_prio_hold keeps used
     VkBuffer mbuf;                     // MS_ON: device-local copy of [import_lo, import_hi), same offsets as buf
     VmaAllocation malloc_;
     uint32_t acc_sub;                  // replay: the last submission that synced the mirror (mirror_sync)
+    uint32_t acc_prev;                 // replay: the one that synced it before acc_sub, 0 none (the pre-snap's period)
     uint32_t wb_sub;                   // replay: the last submission that wrote mirror bytes back to guest memory
     uint32_t mgen;                     // gen_lock: every page write stamped up to this generation is in the mirror
                                        // (or in a copy queued before its next use)
@@ -123,6 +125,7 @@ extern uint32_t snap_at[SNAP_REGIONS];
 extern uint8_t snap_untracked[SNAP_REGIONS];
 extern uint64_t ww_bytes, ww_pages;
 extern int ww_peek, freeze_idle;
+extern int ww_vol_mode, ww_vol_run, ww_vol_reset;   // volatile regions (vk_mem_gen.c)
 extern uint32_t ww_ep;
 // The write-watch consumer making the next queries (gen_lock; vk_mem_gen.c ww_log splits the cost by it)
 enum { WW_CHANGED, WW_TEX, WW_MSYNC, WW_MPRE, WW_MCREATE, WW_STAMP, WW_FREEZE, WW_N };
@@ -233,7 +236,7 @@ void watch_copy(const PoolRec *r, uint64_t a, uint64_t b, uint64_t sync);   // s
 void watch_event(const char *what, uint64_t lo, uint64_t hi, uint64_t fence, uint64_t bytes);
 
 // vk_mem_mirror.c: VRAM mirror of buffer-bound pools
-extern int mirror_verify, mirror_gap, mirror_cpu_gen, shadow_cpu_gen;
+extern int mirror_verify, mirror_gap, mirror_cpu_gen, shadow_cpu_gen, presnap_period_mode;
 extern volatile int64_t m_live_n, m_live_bytes;
 void mirror_forget(PoolRec *r);     // pool_lock exclusive: off the mirrored list
 void mirror_retiring(PoolRec *r);   // vk_pool_fini: kept until mirror_retire (or vk_mem_shutdown)

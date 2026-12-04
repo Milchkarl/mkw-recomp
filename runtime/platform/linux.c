@@ -163,6 +163,27 @@ uint64_t plat_cpu_core_of(int cpu) {
     return m | 1ull << cpu;
 }
 
+// cache/index3/shared_cpu_list: "0-3,8-11".
+uint64_t plat_cpu_l3_of(int cpu) {
+    cpu_set_t set;
+    uint64_t all = 0, mask = 0;
+    if (cpu < 0 || cpu > 63 || sched_getaffinity(0, sizeof set, &set)) return 0;
+    for (int i = 0; i < 64; i++)
+        if (CPU_ISSET(i, &set)) all |= 1ull << i;
+    char path[96], line[256];
+    snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cache/index3/shared_cpu_list", cpu);
+    FILE *f = fopen(path, "r");
+    if (f && fgets(line, sizeof line, f))
+        for (char *s = line; *s >= '0' && *s <= '9';) {
+            long a = strtol(s, &s, 10), b = a;
+            if (*s == '-') b = strtol(s + 1, &s, 10);
+            for (long i = a; i <= b && i < 64; i++) mask |= 1ull << i;
+            if (*s == ',') s++;
+        }
+    if (f) fclose(f);
+    return mask & all ? mask & all : all;
+}
+
 // cpufreq's cpuinfo_max_freq per processor: on an i7-14700F 5300-5400 MHz on the performance cores and 4200 on the
 // efficiency cores. Those within 10 % of the highest count as fast: AMD's cores of one kind differ by a few percent
 // (preferred cores), its Zen 5c cores by a third.
@@ -181,6 +202,26 @@ uint64_t plat_cpu_fast(void) {
     for (int i = 0; i < 64; i++)
         if (all >> i & 1 && freq[i] * 10 >= top * 9) fast |= 1ull << i;
     return fast;
+}
+
+// The third speed: the processors more than 10 % below the fastest of those that are not fast, such as Panther Lake's
+// low-power E-cores (3.3 GHz, no L3) under its E-cores (3.7) and P-cores (4.7-4.8; #1081). 0 with two speeds or fewer.
+uint64_t plat_cpu_slow(void) {
+    cpu_set_t set;
+    if (sched_getaffinity(0, sizeof set, &set)) return 0;
+    uint64_t freq[64] = {0}, top = 0, mid = 0, slow = 0;
+    for (int i = 0; i < 64; i++) {
+        if (!CPU_ISSET(i, &set)) continue;
+        char path[96];
+        snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", i);
+        if (!read_u64_file(path, &freq[i]) || !freq[i]) return 0;
+        if (freq[i] > top) top = freq[i];
+    }
+    for (int i = 0; i < 64; i++)
+        if (freq[i] * 10 < top * 9 && freq[i] > mid) mid = freq[i];
+    for (int i = 0; i < 64; i++)
+        if (freq[i] && freq[i] * 10 < mid * 9) slow |= 1ull << i;
+    return slow;
 }
 
 // Background threads (plat_thread_background): their ids, kept out of plat_process_affinity, and the processors the

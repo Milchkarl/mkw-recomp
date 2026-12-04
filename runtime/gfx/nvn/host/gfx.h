@@ -111,7 +111,7 @@ typedef struct { uint8_t type, comps, packed; } GfxShaderIo;   // GFX_TYPE_*, co
 int gfx_shader_stage(const GfxShader *s);                   // GFX_STAGE_VS, GFX_STAGE_FS or GFX_STAGE_CS
 // A compute program whose first invocation alone resets what the others append to (sm86 glsl/first_store.py): 0 none;
 // 1 split only for dispatches of y = z = 1 groups, 2 for z = 1 (vk_pipeline_compute_first, vk_exec_ops.c)
-int gfx_shader_first_store(const GfxShader *s);
+int gfx_shader_first_store(const GfxShader *s, int indirect);
 // Hints of the translator for the setup's prewarm (sm86/translate/glsl/int_hints.py, vk_pipe_pairs.c): the input
 // Locations a vertex shader uses only as integers, and the outputs of a fragment shader that only moves flat inputs'
 // bits (both bit masks, 0 none).
@@ -125,6 +125,8 @@ const GfxShader *gfx_shader_variant_of(const GfxShader *s);   // the generic sha
 uint32_t gfx_shader_inputs(const GfxShader *s, GfxShaderIo io[32]);    // Input Locations (VS attributes, FS varyings) as a mask
 uint32_t gfx_shader_outputs(const GfxShader *s, GfxShaderIo io[32]);   // Output Locations (VS varyings, FS colour targets)
 int gfx_shader_mesh_kind(const GfxShader *s);             // GFX_MESH_*, from the "stage" of the prepared reflection
+typedef struct { uint32_t vertices, primitives, vertex_words, version; } GfxMeshOutput;
+GfxMeshOutput gfx_shader_mesh_output(const GfxShader *s); // mesh-as-compute scratch layout, including older prepared shaders
 // Task/mesh as compute: the program's compute form, NULL if none; and whether s is one.
 const GfxShader *gfx_shader_cs_variant(const GfxShader *s);
 int gfx_shader_cs_of_mesh(const GfxShader *s);

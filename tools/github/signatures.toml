@@ -5,6 +5,7 @@
 # A row goes in when a reply groups issues by cause; keep the strings specific (a bare "failed (-4)" is every GPU loss).
 # `wiki` is the anchor of its section in the wiki's Troubleshooting page (what the player can do), linked from the
 # reply; a row goes in with its section. tests/github/test_issues.py checks that every row has one.
+# `title`: what the report's title must start with as well (a split-screen race is #600 only in a "perf:" report).
 
 [[signature]]
 issue = 22
@@ -12,6 +13,13 @@ wiki = "nvidia-device-fault-instruction-pointer-invalid"
 all = ["instruction pointer invalid"]
 fixed = "v0.1.12"
 what = "the GPU faults mid-draw on NVIDIA (\"device fault: instruction pointer invalid\")"
+
+[[signature]]
+issue = 600
+wiki = "split-screen-2-4-players-below-60-fps"
+title = "perf:"
+all = ["race: split screen with"]
+what = "a 2-4 player split-screen race below 60 fps: each view's draws are replayed and drawn one after another"
 
 [[signature]]
 issue = 99
@@ -39,6 +47,13 @@ wiki = "setup-errors-fixed-in-old-releases"
 all = ["from LD_PRELOAD cannot be preloaded", "nothing was captured"]
 fixed = "v0.1.19"
 what = "Linux: the shader step split the path of its helper library at a space in the game folder (`LD_PRELOAD`)"
+
+[[signature]]
+issue = 1060
+wiki = "is-not-mario-kart-world-100--is-not-a-known-version-of-mario-kart-world"
+all = ["is not a known version of Mario Kart World", "f5d2aabbe31e639e"]
+fixed = "v0.1.22"
+what = "the game copy is 1.9.0 (exefs/main build id f5d2aabbe31e639e), supported from v0.1.22 (#1073)"
 
 [[signature]]
 issue = 18
@@ -155,7 +170,9 @@ what = "the setup's shader step failed on Windows PCs with more than 61 CPU thre
 [[signature]]
 issue = 220
 wiki = "amd-on-windows-device-lost-at-the-title-or-in-the-warm-up-rx-9070-rx-5500m-890m"
-all = ["AMD proprietary driver", "61fb5ce38233a3f7", "d50d2bc0a9bdca54"]
+# with the device lost: the pair alone is in logs that run fine (18 of 27 matches in scratchpad/issues/, 04/12/2026:
+# #970, #1080, #1107's black screen), and every lost one ends in "failed (-4)"
+all = ["AMD proprietary driver", "61fb5ce38233a3f7", "d50d2bc0a9bdca54", "failed (-4)"]
 what = "AMD's Windows driver loses the device right after the same pair of programs (61fb5ce3… / d50d2bc0…), at the title or in the setup's warm-up"
 
 [[signature]]
@@ -224,6 +241,12 @@ what = "the game's code at main+0xb879f0 reads a field of a resource that is not
 wiki = "180-crash-right-after-pressing-play-reading-address-0x150-main0xb879f0"
 
 [[signature]]
+issue = 1077
+all = ["reading address 0x150", "main+0xc87da0"]
+what = "1.9.0's code at main+0xc87da0 (1.8.0's main+0xb879f0, #404) reads the performance settings general_format did not give (access violation at 0x150): a 1.9.0 setup from a .nup over a folder set up with 1.8.0 kept 31 of 1.8.0's RomFS files; until the release after v0.1.22, delete the romfs folder in the game folder and set up again, or choose \"Use it where it is\" for the RomFS"
+wiki = "180-crash-right-after-pressing-play-reading-address-0x150-main0xb879f0"
+
+[[signature]]
 issue = 684
 wiki = "does-not-decompress-the-game-copy-is-damaged"
 all = ["does not decompress"]
@@ -254,3 +277,9 @@ wiki = "amd-on-windows-stuck-at-the-warm-up-or-the-game-crawls-after-no-library-
 all = ["pairs prewarm: no library finished in 20000 ms; the game starts"]
 fixed = "v0.1.22"
 what = "AMD's Windows driver never finishes some shader libraries of the prewarm, and the threads left in it starve the game (`speed 0.02x`)"
+
+[[signature]]
+issue = 950
+wiki = "amd-on-windows-crash-in-amdvlk64dll-when-the-menu-opens-reading-address-0xffffffffffffffff"
+all = ["amdvlk64.dll+0x245360", "0xffffffffffffffff"]
+what = "the AMD driver crashes in vkMapMemory when the in-game menu opens: ImGui's vertex buffer kept freed memory after a failed allocation"

@@ -169,6 +169,8 @@ int rec_suspend(void) {
 
 void rec_resume(int saved) { rec_live = saved; }
 
+PlatThread *vk_rec_thread(void) { return __atomic_load_n(&rec_thread, __ATOMIC_ACQUIRE); }
+
 void rec_begin(VkCommandBuffer cb) {
     static int mode = -1;
     if (mode < 0) {

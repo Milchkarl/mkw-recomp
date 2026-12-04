@@ -425,6 +425,32 @@ static void make_dirs(const char *dir) {
     if (!plat_dir_exists(dir)) rt_fatal("account: cannot create %s", dir);
 }
 
+// The newest <dir>/save/<32 hex digits> folder (fs_host.c names the committed save after the Uid, hi first): a save
+// with no account.uid beside it, as a restore of RecompLauncher's backups leaves (it keeps profile/save only, #1096),
+// keeps its Uid instead of a new account that would hide it. 1 when found.
+typedef struct { Uid uid; int64_t mtime; int found; } SaveUid;
+
+static int hex64(const char *s, uint64_t *out) {
+    uint64_t v = 0;
+    for (int i = 0; i < 16; i++) {
+        char c = s[i];
+        int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+        if (d < 0) return 0;
+        v = v << 4 | (uint64_t)d;
+    }
+    *out = v;
+    return 1;
+}
+
+static int newest_save_uid(const PlatDirEntry *e, void *ctx) {
+    SaveUid *best = ctx;
+    Uid u;
+    if (e->dir && !e->link && strlen(e->name) == 32 && hex64(e->name, &u.hi) && hex64(e->name + 16, &u.lo) &&
+        (u.lo || u.hi) && (!best->found || e->mtime > best->mtime))
+        best->uid = u, best->mtime = e->mtime, best->found = 1;
+    return 1;
+}
+
 // Holding account_lock.
 static void load_uid(void) {
     if (local.lo || local.hi) return;
@@ -434,10 +460,17 @@ static void load_uid(void) {
     need(snprintf(path, sizeof path, "%s/account.uid", dir) < (int)sizeof path, "account: path too long");
     int64_t size = plat_file_size(path);
     if (size <= 0) {
-        do need(plat_random(&local, sizeof local), "account: random uid");
-        while (!local.lo && !local.hi);
+        char saves[1100];
+        SaveUid found = {0};
+        if (snprintf(saves, sizeof saves, "%s/save", dir) < (int)sizeof saves)
+            plat_dir_list(saves, newest_save_uid, &found);
+        local = found.uid;
+        while (!local.lo && !local.hi) need(plat_random(&local, sizeof local), "account: random uid");
         need(plat_file_write_atomic(path, &local, sizeof local), "account: persist the local account identity");
-        rt_log("account: new local account in %s", path);
+        if (found.found)
+            rt_log("account: no account.uid; the account of the newest save in %s/%016llx%016llx kept in %s", saves,
+                   (unsigned long long)local.hi, (unsigned long long)local.lo, path);
+        else rt_log("account: new local account in %s", path);
     } else {
         uint64_t got = 0;
         uint8_t *b = plat_file_read(path, &got);

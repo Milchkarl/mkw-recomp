@@ -24,6 +24,7 @@ static float aspect_scale;
 static volatile uint64_t split_at;
 static int in_race = 1;
 static int race_scene_on(void) { return in_race && !(getenv("HUD_NOT_IN_RACE") && *getenv("HUD_NOT_IN_RACE")); }
+static int race_scene_course(void) { return race_scene_on(); }
 static uint64_t rt_main_addr(uint64_t offset) { return 0x7000000000ull + offset; }
 static void rt_log(const char *fmt, ...) { if (getenv("HUD_LOG")) { va_list ap; va_start(ap, fmt); vfprintf(stderr, fmt, ap); va_end(ap); fputc(10, stderr); } }
 static const char *cfg_get(const char *key) { (void)key; return getenv("HUD_LOG") ? "4" : NULL; }

@@ -999,3 +999,8 @@ Ver170/Ver170/SpectatingMode_04	Ruang penuh. Coba lagi\nsaat ada tempat.
 Ver170/Ver170/SpectatingMode_05	Tidak bisa beralih.
 Ver170/Ver170/SpectatingMode_06	Ada pemain yang sedang\nmenonton, jadi kamu tidak\nbisa pilih Semua.
 Ver170/Ver170/SpectatingMode_07	Pemain yang tersisa\ntidak cukup.
+# New in 1.9.0 (labels 1.8.0 does not have)
+LayoutMsg/ReplayList_00/T_Text_00	Tidak ada replay.
+Ver190/Ver190/StatePopup_00	Aku sedang menjalankan misi!
+Ver190/Ver190/ReplayList_Icon_00	Replay
+Ver190/Ver190/ReplayList_None_00	Tidak ada replay.

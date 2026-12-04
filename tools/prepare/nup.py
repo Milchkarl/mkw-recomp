@@ -134,26 +134,43 @@ class Nup:
             raise ValueError(f"{self.path}: a file at {e.offset:#x} has {len(data)} bytes, its table says {e.size}")
         return data
 
-    def extract(self, part: str, dst: Path, progress=None, prefix: str = "") -> None:
-        """The part's files (those under prefix) into dst; files already there with the right size are kept (resume).
-        progress(done, total)."""
+    def _chunks(self, f, e: Entry, name: str):
+        """e's bytes from the open package f, decompressed, CHUNK stored bytes at a time."""
+        f.seek(e.offset)
+        left = e.stored
+        dec = zstd.ZstdDecompressor(options=ZSTD_OPTIONS) if e.zstd else None
+        while left:
+            buf = f.read(min(left, CHUNK))
+            if not buf:
+                raise ValueError(f"{self.path}: short read in {name}")
+            left -= len(buf)
+            yield dec.decompress(buf) if dec else buf
+
+    def _same(self, f, e: Entry, name: str, out: Path) -> bool:
+        """out holds e's bytes (out has e's size already)."""
+        with open(out, "rb") as o:
+            for block in self._chunks(f, e, name):
+                if o.read(len(block)) != block:
+                    return False
+        return True
+
+    def extract(self, part: str, dst: Path, progress=None, prefix: str = "", *, verify_existing: bool = False) -> None:
+        """The part's files (those under prefix) into dst; files already there with the right size are kept (resume),
+        with verify_existing only when their bytes are the same too: over a folder set up from another version, a file
+        that changed but kept its size stayed that version's (1.9.0 over 1.8.0, #1077). progress(done, total)."""
         files = {k: e for k, e in self.files(part).items() if k.startswith(prefix)}
         with open(self.path, "rb") as f:
             for n, (name, e) in enumerate(files.items(), 1):
                 out = Path(dst, name)
-                if not (out.is_file() and out.stat().st_size == e.size):
+                kept = out.is_file() and out.stat().st_size == e.size
+                if kept and verify_existing:
+                    kept = self._same(f, e, name, out)
+                if not kept:
                     out.parent.mkdir(parents=True, exist_ok=True)
                     tmp = out.with_name(out.name + ".part")
                     with open(tmp, "wb") as o:
-                        f.seek(e.offset)
-                        left = e.stored
-                        dec = zstd.ZstdDecompressor(options=ZSTD_OPTIONS) if e.zstd else None
-                        while left:
-                            buf = f.read(min(left, CHUNK))
-                            if not buf:
-                                raise ValueError(f"{self.path}: short read in {name}")
-                            left -= len(buf)
-                            o.write(dec.decompress(buf) if dec else buf)
+                        for block in self._chunks(f, e, name):
+                            o.write(block)
                     if tmp.stat().st_size != e.size:
                         raise ValueError(f"{self.path}: {name} has {tmp.stat().st_size} bytes, its table says {e.size}")
                     tmp.replace(out)

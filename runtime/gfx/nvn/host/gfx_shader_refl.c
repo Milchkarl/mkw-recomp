@@ -255,6 +255,14 @@ void gfx_shader_reflect(GfxShader *s) {
     s->stage = !strcmp(stage, "cs") ? GFX_STAGE_CS : !strcmp(stage, "ps") ? GFX_STAGE_FS : GFX_STAGE_VS;
     s->mesh_kind = !strcmp(stage, "task") ? GFX_MESH_TASK : !strcmp(stage, "mesh") ? GFX_MESH_MESH : GFX_MESH_NONE;
     char t[32];
+    if (s->mesh_kind == GFX_MESH_MESH) {
+        GfxMeshOutput m = {.version = 1};
+        json_str(js, js + strlen(js), "mesh_output", t, sizeof t);
+        if (sscanf(t, "%u,%u,%u", &m.vertices, &m.primitives, &m.vertex_words) == 3 &&
+            m.vertices && m.vertices <= 768 && m.primitives && m.primitives <= 256 &&
+            m.vertex_words >= 4 && m.vertex_words <= MESH_CS_VWORDS && !(m.vertex_words % 4))
+            s->mesh_output = m;
+    }
     unsigned c[5];
     json_str(js, js + strlen(js), "cs_table", t, sizeof t);   // translate.py: the control's counts, for a load by key
     if (s->stage == GFX_STAGE_CS && !s->cs_known && sscanf(t, "%u,%u,%u,%u,%u", &c[0], &c[1], &c[2], &c[3], &c[4]) == 5) {
@@ -268,6 +276,7 @@ void gfx_shader_reflect(GfxShader *s) {
     }
     reflect_spec(s);
     s->first_store = s->stage == GFX_STAGE_CS ? (int)json_int(js, js + strlen(js), "first_store", 0) : 0;
+    s->first_store_indirect = s->first_store && json_int(js, js + strlen(js), "first_store_indirect", 0) == 1;
     s->bindless = (int)json_int(js, js + strlen(js), "bindless", 0);
     s->int_inputs = (uint32_t)json_int(js, js + strlen(js), "int_inputs", 0);
     s->raw_outputs = (uint32_t)json_int(js, js + strlen(js), "raw_outputs", 0);

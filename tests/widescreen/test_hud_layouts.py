@@ -27,10 +27,10 @@ def anchors():
     ]
 
 
-def test_every_1_8_0_layout_has_exactly_one_known_class():
+def test_every_layout_has_exactly_one_known_class():
     rows = hud_layouts.table()  # raises on an unclassified layout, a duplicate or an unknown class
-    assert len({name for name, *_ in rows}) == 248  # 1.8.0's layouts; 1.0.0's are all among them
-    assert len(rows) == 248 + 36  # and the 36 1.0.0 layouts whose pane tree differs, with their own signature
+    assert len({name for name, *_ in rows}) == 248 + 6  # 1.8.0's layouts (1.0.0's are all among them), 1.9.0's 6 new
+    assert len(rows) == 248 + 36 + 7  # the 36 1.0.0 layouts whose pane tree differs, and 1.9.0's 6 new and 1 changed
     assert {cls for *_, cls in rows} <= set(hud_layouts.CLASS_SET)
 
 

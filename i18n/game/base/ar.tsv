@@ -1653,3 +1653,48 @@ Ver180/Ver180/PhotoMode_Filter_05	المرشح: 5
 Ver180/Ver180/PhotoMode_Filter_06	المرشح: 6
 Ver180/Ver180/PhotoMode_Filter_07	المرشح: 7
 Ver180/Ver180/PhotoMode_Filter_08	المرشح: 8
+# New in 1.9.0 (labels 1.8.0 does not have)
+Ver190/Ver190/Name_Race_AirshipFortress_B_00	حصن السفن الطائرة 2
+Ver190/Ver190/Name_Race_ShyGuyBazaar_B_00	سوق شاي غاي 2
+Ver190/Ver190/Name_Race_FirstCircuit_D_00	حلبة الأخوين ماريو 2
+Ver190/Ver190/Name_Race_LagoonCity_B_00	طريق الملح السريع 2
+Ver190/Ver190/Name_Race_DKPass_B_00	ممر دونكي كونغ 2
+Ver190/Ver190/Name_Race_DesertHills_B_00	تلال الصحراء 2
+Ver190/Ver190/Name_Race_WarioStadium_G_00	استاد واريو 2
+Ver190/Ver190/Name_Race_KoopaTroopaBeach_B_00	شاطئ كوبا تروبا 2
+Ver190/Ver190/Adjust_Name_Race_AirshipFortress_B_00	حصن السفن الطائرة 2
+Ver190/Ver190/Adjust_Name_Race_ShyGuyBazaar_B_00	سوق شاي غاي 2
+Ver190/Ver190/Adjust_Name_Race_FirstCircuit_D_00	حلبة الأخوين ماريو 2
+Ver190/Ver190/Adjust_Name_Race_LagoonCity_B_00	طريق الملح السريع 2
+Ver190/Ver190/Adjust_Name_Race_DKPass_B_00	ممر دونكي كونغ 2
+Ver190/Ver190/Adjust_Name_Race_DesertHills_B_00	تلال الصحراء 2
+Ver190/Ver190/Adjust_Name_Race_WarioStadium_G_00	استاد واريو 2
+Ver190/Ver190/Adjust_Name_Race_KoopaTroopaBeach_B_00	شاطئ كوبا تروبا 2
+Ver190/Ver190/ReplayList_GP_01	كأس الموز
+Ver190/Ver190/ReplayList_GP_02	كأس الزهرة
+Ver190/Ver190/ReplayList_GP_03	كأس الفطر
+Ver190/Ver190/ReplayList_GP_04	كأس الورقة
+Ver190/Ver190/ReplayList_GP_05	كأس القوقعة
+Ver190/Ver190/ReplayList_GP_06	كأس النجمة
+Ver190/Ver190/ReplayList_GP_07	كأس البرق
+Ver190/Ver190/ReplayList_GP_08	الكأس الخاصة
+Ver190/Ver190/ReplayList_SV_01	رالي ذهبي
+Ver190/Ver190/ReplayList_SV_02	رالي الجليد
+Ver190/Ver190/ReplayList_SV_03	رالي القمر
+Ver190/Ver190/ReplayList_SV_04	رالي القواقع الشائكة
+Ver190/Ver190/ReplayList_SV_05	رالي الكرز
+Ver190/Ver190/ReplayList_SV_06	رالي البلوط
+Ver190/Ver190/ReplayList_SV_07	رالي السحاب
+Ver190/Ver190/ReplayList_SV_08	رالي القلب
+Ver190/Ver190/ReplayList_SV_09	رالي المثقاب
+Ver190/Ver190/ReplayList_SV_10	رالي البوميرانغ
+Ver190/Ver190/ReplayList_SV_11	رالي المروحة
+Ver190/Ver190/ReplayList_SV_12	رالي اللفت
+LayoutMsg/ReplayList_00/T_Text_00	لا توجد إعادات متاحة.
+Ver190/Ver190/Name_GP21	{0E 0000 0002 0002 005F}رالي الريشة
+Ver190/Ver190/Name_GP22	{0E 0000 0002 0002 005F}رالي قط الحظ
+Ver190/Ver190/StatePopup_00	أنا في مهمة!
+Ver190/Ver190/ReplayList_Icon_00	الإعادات
+Ver190/Ver190/ReplayList_None_00	لا توجد إعادات متاحة.
+Ver190/Ver190/ReplayList_SV_13	رالي الريشة
+Ver190/Ver190/ReplayList_SV_14	رالي قط الحظ

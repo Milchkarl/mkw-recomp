@@ -672,3 +672,12 @@ void *plat_lib_open(const char *name) {
 
 void *plat_lib_sym(void *lib, const char *name) { return lib ? (void *)GetProcAddress((HMODULE)lib, name) : NULL; }
 
+// No documented call holds the system's power mode for a process and drops it when the process ends; changing the
+// mode by hand would outlive a crash. The process opts out of power throttling (EcoQoS) instead (win32.c).
+int plat_power_hold(const char *profile, const char *reason, const char *app, char *why, size_t n) {
+    (void)profile, (void)reason, (void)app;
+    snprintf(why, n, "not on Windows: the process opts out of power throttling instead");
+    return 0;
+}
+void plat_power_release(void) {}
+

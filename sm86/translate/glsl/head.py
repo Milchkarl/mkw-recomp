@@ -2,7 +2,7 @@
 resource bindings and their reflection) and the task/mesh wrappers around the translated body."""
 
 from glsl.common import (HMMA_FN, LDSM_FN, LOP3_FN, MOVM_FN, NMINMAX_FN, PRMT_FN, SHFL_FN, SMEM_PORTABLE_WORDS,
-                         SMEM_WRAP_SENTINEL, WARP_FN)  # fmt: skip
+                         SMEM_WRAP_SENTINEL, WARP_FN, Unsupported)  # fmt: skip
 from glsl.thread import ThreadOps
 
 
@@ -225,7 +225,7 @@ CS_BUFFERS = [
     "#extension GL_EXT_buffer_reference : require",
     "#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require",
     "layout(buffer_reference, std430, buffer_reference_align = 4) buffer U32s { uint d[]; };",
-    "layout(push_constant) uniform MeshPass { U32s trec, mvo, mto, map; uint has_task; } mp;",
+    "layout(push_constant) uniform MeshPass { U32s trec, mvo, mto, map; uint has_task, output_layout; } mp;",
     "#define trec mp.trec",
     "#define mvo mp.mvo",
     "#define mto mp.mto",
@@ -276,16 +276,88 @@ MESH_CS_VS = "\n".join(
 MESH_CS_VS_KEY = "6d6b772d6d6573682d63732d76732d31" * 2   # "mkw-mesh-cs-vs-1" twice, as hex: not a program key
 
 
-def mesh_head_cs(head: list[str]) -> list[str]:
+def mesh_head_cs(head: list[str], words: int = MESH_VWORDS * 32, prims: int = 64) -> list[str]:
     """mesh_head as a compute shader: tp is shared memory filled from the task's record."""
-    out = [*head, "layout(local_size_x = 32) in;", "const uint MESH_PRIMS = 64u;",
-           f"const uint MV_WORDS = {(4 + 4 * MESH_GENERICS) * 32}u;",
+    out = [*head, "layout(local_size_x = 32) in;", f"const uint MESH_PRIMS = {prims}u;",
+           f"const uint MV_WORDS = {words}u;",
            # the runtime knows whether a task program comes first (the pipeline's pair), the translator does not
            "#define HAS_TASK (mp.has_task != 0u)",
            "#define WG_INDEX (HAS_TASK ? mmap.d[gl_WorkGroupID.x] & 31u : gl_WorkGroupID.x)",
            f"shared uint tp[{ThreadOps.TASK_WORDS}];", "shared uint mv[MV_WORDS];", "shared uint mib[MESH_PRIMS * 3u];",
            "shared uint mprims;", *CS_BUFFERS]  # fmt: skip
     return [x for x in out if not x.startswith("layout(location") and "gl_ClipDistance" not in x]
+
+
+def mesh_output_cs(head: list[str], sph: tuple[int, ...], ctl: bytes, gsph: bytes) -> tuple[list[str], str, str]:
+    """Unpack the ISBE output attribute regions in tiles of 32. The optional passthrough GS
+    header selects per-primitive components, packed after all vertex tiles (Mesa NVK ISBE layout).
+    A conventional triangle draw needs separate vertices where adjacent primitives have different flat data.
+    """
+    threads = int.from_bytes(ctl[0x58:0x5A], "little")
+    verts = int.from_bytes(ctl[0x60:0x62], "little")
+    prims = int.from_bytes(ctl[0x62:0x64], "little")
+    if not (1 <= threads <= 32 and 1 <= verts <= 256 and 1 <= prims <= 256 and ctl[0x5F] == 3):
+        raise Unsupported(f"mesh output shape {threads}/{verts}/{prims}, topology {ctl[0x5F]}")
+    if any(ctl[0x64:0x68]) and len(gsph) < 80:
+        raise Unsupported("missing per-primitive mesh header; extract the shader archive again")
+    vm = sum(w << (32 * i) for i, w in enumerate(sph[13:18]))
+    pm = int.from_bytes(gsph[52:72], "little")
+    if (vm >> 12) & 15 != 15 or (vm | pm).bit_length() > 16 + 4 * MESH_GENERICS:
+        raise Unsupported("mesh output outside position and supported generics")
+    stride = ((vm | pm).bit_length() - 12 + 3) // 4 * 4
+    vwords = ((verts + 31) // 32) * 32 * vm.bit_count()
+    words = vwords + ((prims + 31) // 32) * 32 * pm.bit_count()
+    outverts = 3 * prims if pm else verts
+    stores = []
+    for k in range(stride):
+        bit = 1 << (12 + k)
+        mask, idx, base = (pm, "p", vwords) if pm & bit else (vm, "v", 0)
+        value = "0u"
+        if mask & bit:
+            rank = (mask & (bit - 1)).bit_count()
+            value = f"mv[{base + 32 * rank}u + ({idx} >> 5u) * {32 * mask.bit_count()}u + ({idx} & 31u)]"
+        stores.append(f"    mvo.d[dst + {k}u] = {value};")
+    store = "\n".join(stores)
+    if pm:
+        write = """for (uint p = lane; p < nprim; p += 32u) {
+        for (uint k = 0u; k < 3u; k++) {
+            uint corner = 3u * p + k, index = 0u;
+            if (p < np && corner < nv) {
+                index = corner;
+                store_vertex((g * nv + corner) * stride, mib[corner], p);
+            }
+            mto.d[g * nprim * 3u + corner] = g * nv + index;
+        }
+    }"""
+    else:
+        write = """for (uint v = lane; v < nv; v += 32u) store_vertex((g * nv + v) * stride, v, 0u);
+    for (uint p = lane; p < nprim; p += 32u)
+        for (uint k = 0u; k < 3u; k++) {
+            uint i = 3u * p + k;
+            mto.d[g * nprim * 3u + i] = g * nv + (p < np && mib[i] < nv ? mib[i] : 0u);
+        }"""
+    tail = f"""void store_vertex(uint dst, uint v, uint p) {{
+    if (v >= {verts}u) v = 0u;
+{store}
+}}
+void main() {{
+    uint g = gl_WorkGroupID.x, lane = gl_LocalInvocationIndex;
+    if (lane == 0u) mprims = 0u;
+{MESH_ZERO}    if (HAS_TASK) {{
+        uint task = mmap.d[g] >> 5u;
+        for (uint k = lane; k < {TASK_REC - 1}u; k += 32u) tp[k] = trec.d[task * {TASK_REC}u + k];
+    }}
+    barrier();
+    if (lane < {threads}u) sm_main();
+    barrier();
+    // The previous host sent zero in the padding word and allocated 32 vertices and 64 triangles.
+    bool current = mp.output_layout == 1u;
+    uint nv = current ? {outverts}u : 32u, nprim = current ? {prims}u : 64u;
+    uint stride = current ? {stride}u : {MESH_VWORDS}u, np = min(mprims, MESH_PRIMS);
+    {write}
+}}
+"""
+    return mesh_head_cs(head, words, prims), tail, f"{outverts},{prims},{stride}"
 
 
 def task_head_cs(head: list[str]) -> list[str]:

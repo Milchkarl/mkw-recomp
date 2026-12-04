@@ -104,6 +104,13 @@ def test_known_errors_and_regressions():
     assert classify.known_error(94, LAUNCHER, "v0.1.7", SIGS) is None
 
 
+def test_a_slow_split_screen_is_600_only_in_a_performance_report():
+    log = "[host] race: split screen with 2 player views (shadow-map runs, 60 frames in a row)"
+    assert classify.known_error(1094, f"perf: Bad Performance in split screen\n{log}", "v0.1.23", SIGS).issue == 600
+    assert classify.known_error(1094, f"crash: GPU hang\n{log}", "v0.1.23", SIGS) is None  # a crash is its own cause
+    assert classify.known_error(1094, "perf: slow race\n[host] race: one player view", "v0.1.23", SIGS) is None
+
+
 def test_a_missing_libvpx_is_a_duplicate_of_its_issue_until_the_release_that_fixes_it():
     # #825, #839 and #840: RecompLauncher's crash report, one line of the loader's error in its fence (no log to ask for)
     report = (

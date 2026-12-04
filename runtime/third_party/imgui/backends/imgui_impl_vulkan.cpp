@@ -418,6 +418,12 @@ static void CreateOrResizeBuffer(VkBuffer& buffer, VkDeviceMemory& buffer_memory
         vkDestroyBuffer(v->Device, buffer, v->Allocator);
     if (buffer_memory != VK_NULL_HANDLE)
         vkFreeMemory(v->Device, buffer_memory, v->Allocator);
+    // mkw-recomp: a failed create, allocation or bind below left the freed handles here, and the next vkMapMemory
+    // crashed in the driver (amdvlk64.dll, issues #950 #1103, at the menu's first open): the buffer is left empty
+    // instead and ImGui_ImplVulkan_RenderDrawData skips that frame.
+    buffer = VK_NULL_HANDLE;
+    buffer_memory = VK_NULL_HANDLE;
+    buffer_size = 0;
 
     VkDeviceSize buffer_size_aligned = AlignBufferSize(IM_MAX(v->MinAllocationSize, new_size), bd->BufferMemoryAlignment);
     VkBufferCreateInfo buffer_info = {};
@@ -427,6 +433,11 @@ static void CreateOrResizeBuffer(VkBuffer& buffer, VkDeviceMemory& buffer_memory
     buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     err = vkCreateBuffer(v->Device, &buffer_info, v->Allocator, &buffer);
     check_vk_result(err);
+    if (err != VK_SUCCESS) // mkw-recomp
+    {
+        buffer = VK_NULL_HANDLE;
+        return;
+    }
 
     VkMemoryRequirements req;
     vkGetBufferMemoryRequirements(v->Device, buffer, &req);
@@ -435,11 +446,22 @@ static void CreateOrResizeBuffer(VkBuffer& buffer, VkDeviceMemory& buffer_memory
     alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     alloc_info.allocationSize = req.size;
     alloc_info.memoryTypeIndex = ImGui_ImplVulkan_MemoryType(VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, req.memoryTypeBits);
-    err = vkAllocateMemory(v->Device, &alloc_info, v->Allocator, &buffer_memory);
+    err = alloc_info.memoryTypeIndex == 0xFFFFFFFF ? VK_ERROR_OUT_OF_DEVICE_MEMORY : vkAllocateMemory(v->Device, &alloc_info, v->Allocator, &buffer_memory);
     check_vk_result(err);
-
-    err = vkBindBufferMemory(v->Device, buffer, buffer_memory, 0);
-    check_vk_result(err);
+    if (err == VK_SUCCESS) // mkw-recomp
+    {
+        err = vkBindBufferMemory(v->Device, buffer, buffer_memory, 0);
+        check_vk_result(err);
+    }
+    if (err != VK_SUCCESS) // mkw-recomp
+    {
+        vkDestroyBuffer(v->Device, buffer, v->Allocator);
+        if (buffer_memory != VK_NULL_HANDLE && alloc_info.memoryTypeIndex != 0xFFFFFFFF)
+            vkFreeMemory(v->Device, buffer_memory, v->Allocator);
+        buffer = VK_NULL_HANDLE;
+        buffer_memory = VK_NULL_HANDLE;
+        return;
+    }
     buffer_size = buffer_size_aligned;
 }
 
@@ -523,6 +545,8 @@ void ImGui_ImplVulkan_RenderDrawData(ImDrawData* draw_data, VkCommandBuffer comm
             CreateOrResizeBuffer(rb->VertexBuffer, rb->VertexBufferMemory, rb->VertexBufferSize, vertex_size, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
         if (rb->IndexBuffer == VK_NULL_HANDLE || rb->IndexBufferSize < index_size)
             CreateOrResizeBuffer(rb->IndexBuffer, rb->IndexBufferMemory, rb->IndexBufferSize, index_size, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        if (rb->VertexBufferMemory == VK_NULL_HANDLE || rb->IndexBufferMemory == VK_NULL_HANDLE)
+            return; // mkw-recomp: no buffer this frame (CreateOrResizeBuffer failed): nothing drawn, tried again next frame
 
         // Upload vertex/index data into a single contiguous GPU buffer
         ImDrawVert* vtx_dst = nullptr;

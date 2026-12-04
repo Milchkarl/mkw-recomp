@@ -127,7 +127,7 @@ jobs:
         run: uv run tools/build/sysroot.py
       # The self-tests (--probe-*) need the game set up: the runtime claims the game's address space first.
       - name: Runtime and launcher (no game)
-        run: uv run tools/build/build.py --dist --runtime-only --sysroot build/sysroot
+        run: uv run tools/build/build.py --dist --runtime-only --sysroot build/sysroot --werror
 
   linux-aarch64:
     needs: changes
@@ -158,7 +158,7 @@ jobs:
       - name: Debian 11 arm64 sysroot
         run: uv run tools/build/sysroot.py --arch aarch64
       - name: Runtime and launcher for AArch64 (no game)
-        run: uv run tools/build/build.py --dist --runtime-only --arch aarch64 --sysroot build/sysroot-aarch64
+        run: uv run tools/build/build.py --dist --runtime-only --arch aarch64 --sysroot build/sysroot-aarch64 --werror
 
   windows:
     needs: changes
@@ -183,7 +183,7 @@ jobs:
       - name: llvm-mingw and the Windows libraries
         run: uv run tools/build/windeps.py
       - name: mkw.exe (no game)
-        run: uv run tools/build/build.py --target windows --dist --runtime-only
+        run: uv run tools/build/build.py --target windows --dist --runtime-only --werror
       - uses: actions/upload-artifact@v7
         with:
           name: mkw-windows-runtime

@@ -25,7 +25,7 @@ any = ["(?<![\\d.])1\\.[0-9](\\.[0-9])?(?![.\\d])", "\\.(nup|nx)\\b|\\bnup\\b"]
 # A request for something on a version ("Thai language support for version 1.8.0", #193) is not about the version, nor
 # building from source with a .nup ("How to use NUP with compiled version", #863)
 not = ["\\b(language|translat\\w*)\\b", "\\b(compil\\w*|build\\w*|source)\\b"]
-reply = "Mario Kart World **1.0.0** and **1.8.0** work (1.8.0 from v0.1.9), dumped from your own console. Other versions, those in between or newer ones such as 1.9.0, are not supported and have no date: each one is a different program to recompile and patch. The start screen takes the dump as a folder or as a `.nup` / `.nx` file (**Game files → Choose .nup or .nx file**)."
+reply = "Mario Kart World **1.0.0**, **1.8.0** and **1.9.0** work (1.8.0 from v0.1.9, 1.9.0 from v0.1.22), dumped from your own console. Other versions, those in between or newer ones, are not supported and have no date: each one is a different program to recompile and patch. The start screen takes the dump as a folder or as a `.nup` / `.nx` file (**Game files → Choose .nup or .nx file**)."
 
 [[topic]]
 id = "online"

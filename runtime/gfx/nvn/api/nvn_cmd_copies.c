@@ -235,13 +235,8 @@ uint64_t cmd_copy_touch(uint64_t handle, uint64_t now, const char *what) {
     return bytes;
 }
 
-// The recording [p, p + n), OP_BEGIN to OP_END (the recording buffer is one block: recording emits no OP_JUMP), copied
-// into one host block of its exact size. One allocation and one copy: growing the copy record by record cost the
-// game's main thread about 1 ms a frame in reallocations and small copies (1.4.3, field).
-uint8_t *cmd_copy_flatten(const uint8_t *p, size_t n) {
-    uint8_t *out = (uint8_t *)block_get(n);
-    if (!out) rt_fatal("nvn: command copy allocation");
-    memcpy(out + sizeof(copy_prefix), p, n);
+// The records of the recording [p, p + n), OP_BEGIN to OP_END, each of a known kind and inside it.
+static void check_records(const uint8_t *p, size_t n) {
     for (size_t at = 0;;) {   // the records stay checked: a corrupt one stops here, not in the replay
         op_hdr h;
         memcpy(&h, p + at, sizeof h);
@@ -254,9 +249,68 @@ uint8_t *cmd_copy_flatten(const uint8_t *p, size_t n) {
             break;
         }
     }
+}
+
+// The recording [p, p + n), OP_BEGIN to OP_END (the recording buffer is one block: recording emits no OP_JUMP), copied
+// into one host block of its exact size. One allocation and one copy: growing the copy record by record cost the
+// game's main thread about 1 ms a frame in reallocations and small copies (1.4.3, field).
+uint8_t *cmd_copy_flatten(const uint8_t *p, size_t n) {
+    uint8_t *out = (uint8_t *)block_get(n);
+    if (!out) rt_fatal("nvn: command copy allocation");
+    memcpy(out + sizeof(copy_prefix), p, n);
+    check_records(p, n);
     uint64_t cap = ((copy_prefix *)out)->cap;
     *(copy_prefix *)out = (copy_prefix){COPY_MAGIC, n, 0, 0, 0, cap};
     return out + sizeof(copy_prefix);
+}
+
+// The recording buffers (nvn_api_cmd.c cmd_reserve) are blocks too, with room for the copy's prefix in front of the
+// records, so that a large recording's buffer can become its copy as it stands (cmd_copy_take) instead of being copied
+// into another block. cmd_seg_resize: a buffer with room for cap bytes that holds the first used bytes of seg, which
+// it frees (seg NULL: a new buffer); *got is its room. NULL: no memory, and seg stands. cmd_seg_free: a buffer no
+// recording became a copy of.
+uint8_t *cmd_seg_resize(uint8_t *seg, size_t used, size_t cap, size_t *got) {
+    copy_prefix *pf = block_get(cap);
+    if (!pf) return NULL;
+    *got = pf->cap > cap ? (size_t)pf->cap : cap;
+    if (seg) {
+        memcpy(pf + 1, seg, used);
+        block_put((copy_prefix *)(void *)seg - 1);
+    }
+    return (uint8_t *)(pf + 1);
+}
+
+void cmd_seg_free(uint8_t *seg) {
+    if (seg) block_put((copy_prefix *)(void *)seg - 1);
+}
+
+// MKW_REC_HANDOVER (default 1; 0: every recording is copied, as before; "ab"): whether a recording of n bytes hands
+// its buffer over. A four-player race draws its frame in one recording of ~7 MiB, ended by the thread that builds it
+// just before that frame is submitted: the copy of those bytes was on the frame's critical path, and the buffer it
+// was made from was rewritten from its start by the next frame. Only blocks the cache keeps (BLOCK_MIN bytes or more,
+// MKW_COPY_CACHE on): the command buffer's next buffer then comes from the kept ones, with their pages mapped, and
+// not from the allocator with a page fault a page. Windows, Ryzen 7 3700X, RTX 2060 SUPER, a Grand Prix at a fixed
+// 60, in-run A/Bs and their inverted twins: four players -0.82 ms a frame (-0.37, -1.28, -0.81, -0.82; rh-s4-ab,
+// rh-s4-abi, rh-s4-ab2, rh-s4-ab2i), one player -0.58 (-0.00, -1.15; rh-gp-ab, rh-gp-abi; 02/12/2026).
+int cmd_copy_takes(size_t n) {
+    static int mode = -1;
+    if (mode < 0) {
+        mode = rt_knob("REC_HANDOVER", "1");
+        rt_log("nvn: a large recording's buffer becomes its copy%s (MKW_REC_HANDOVER)",
+               !mode ? ": off" : mode == 2 ? " in the B blocks" : "");
+    }
+    if (block_mode < 0) block_mode = rt_knob("COPY_CACHE", "1");
+    return n >= BLOCK_MIN && RT_KNOB_ON(mode) && RT_KNOB_ON(block_mode);
+}
+
+// The recording [seg, seg + n) in a buffer from cmd_seg_resize becomes the copy, checked as cmd_copy_flatten checks
+// its own; the buffer is the copy's from here on.
+uint8_t *cmd_copy_take(uint8_t *seg, size_t n) {
+    check_records(seg, n);
+    copy_prefix *pf = (copy_prefix *)(void *)seg - 1;
+    uint64_t cap = pf->cap;
+    *pf = (copy_prefix){COPY_MAGIC, n, 0, 0, 0, cap};
+    return seg;
 }
 
 void cmd_copy_add(int by_command, uintptr_t lo, uintptr_t hi, uint8_t *copy) {

@@ -68,7 +68,7 @@ void settings_list_gpus(VkInstance inst) {
 
 // Window sizes: the common 16:9 sizes that fit the monitor, the 1920x1080 default and the current size.
 static const int kSizes[][2] = {{1280, 720}, {1366, 768}, {1600, 900}, {1920, 1080}, {2560, 1440}, {3200, 1800},
-                                {3840, 2160}};
+                                {3840, 2160}, {5120, 2880}};
 enum { MAX_SIZES = sizeof kSizes / sizeof *kSizes + 1 };
 
 static void row_window_size(void) {
@@ -430,9 +430,9 @@ static void tab_graphics(float scale) {
     opt_indent(false);
     opt_group(UI_MENU_GROUP_RESOLUTION);
     {   // the game's internal render resolution (sdk/fs/romfs_res.c), read at start
-        static const char *const vals[] = {"original", "540", "720", "900", "1080", "1440", "2160"};   // 2160: issue #55
-        const char *names[7] = {menu_text(UI_MENU_RESOLUTION_ORIGINAL), "540p", "720p", "900p", "1080p", "1440p", "2160p"};
-        opt_choice_list("MKW_RESOLUTION", UI_MENU_RESOLUTION, vals, names, 7, UI_MENU_RESOLUTION_DESC);
+        static const char *const vals[] = {"original", "540", "720", "900", "1080", "1440", "2160", "2880"};   // 2160: issue #55
+        const char *names[] = {menu_text(UI_MENU_RESOLUTION_ORIGINAL), "540p", "720p", "900p", "1080p", "1440p", "2160p", "2880p (5K)"};
+        opt_choice_list("MKW_RESOLUTION", UI_MENU_RESOLUTION, vals, names, sizeof(vals) / sizeof(vals[0]), UI_MENU_RESOLUTION_DESC);
         // #880: on a 4 GB card at 1080 lines the driver counted 5380 MiB in a race (w880a, 1050 Ti); FSR 3.1's
         // upscaling and frame generation were 65 and 105 of it, so the note goes here, not under those engines
         if (vk_vram_full()) opt_text(UI_MENU_VRAM_FULL, true);
@@ -467,6 +467,8 @@ static void tab_graphics(float scale) {
     {   // the game's present interval (core/boot/game.c), live; "game" (its own 1-2 choice) is for A/B only
         static const char *const vals[] = {"auto", "60", "30", "20", "15"};
         const char *names[5] = {menu_text(UI_MENU_FPS_AUTO), "60", "30", "20", "15"};
+        // automatic while a plugin holds the hacks' lock, whatever the row says (core/boot/game.c fps_setting)
+        if (hacks_locked()) opt_disable_next(UI_MENU_FPS_LOCKED);
         opt_choice_list("MKW_FPS", UI_MENU_FPS, vals, names, 5, UI_MENU_FPS_DESC);
     }
     // No "Logic rate" row (UI_MENU_LOGIC_HZ) until rates above 60 work: core/boot/game.c frame_logic_hz
@@ -492,6 +494,9 @@ static void tab_graphics(float scale) {
     }
     opt_toggle("MKW_VRR", UI_MENU_VRR, UI_MENU_VRR_DESC);   // gfx/vk/device/vk_framegen.c fits, live
     opt_toggle("MKW_LOW_LATENCY", UI_MENU_LOW_LATENCY, UI_MENU_LOW_LATENCY_DESC);   // core/boot/frame_jit.c, live
+#ifndef _WIN32
+    opt_toggle("MKW_POWER_PROFILE", UI_MENU_POWER_PROFILE, UI_MENU_POWER_PROFILE_DESC);   // core/boot/power_hold.c, live
+#endif
     static const UiTextId perf[] = {UI_MENU_PERF_OFF, UI_MENU_PERF_FPS, UI_MENU_PERF_FULL};
     opt_choice("MKW_PERF_OVERLAY", UI_MENU_PERF_OVERLAY, perf, 3, UI_MENU_PERF_OVERLAY_DESC);
     opt_end();

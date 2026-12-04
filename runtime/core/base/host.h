@@ -278,6 +278,10 @@ uint64_t ldr_plt_stub(const char *module, const char *name); // PLT stub whose G
 const char *ldr_describe(uint64_t a, char *buf, int n);    // "main+0x1234 (symbol+0x10)", "host <name>", or the address
 uint8_t *ldr_read_verified(const char *dir, const char *file, size_t *len);   // whole file, SHA-256 checked against
                                                            // the game code's tables (fatal on mismatch); free() it
+// gamelib.c: the mods' code changes (exefs/ .ips, .pchtxt) the game code was built with; 0 without tables, not fatal
+// as rt_game is (hacks_lock's MKW_HACK_CODE_MODS). Declared here, not in gamelib.h, which RT_GAME_ID hashes: a line
+// there makes every player's game code library be built again.
+int rt_game_code_mods(void);
 
 // Written by tools/build/build.py into build/obj/rt/defaults.c (the game code's own tables: gamelib.h).
 extern const char rt_default_exefs[], rt_default_romfs[], rt_default_profile[];
@@ -292,6 +296,7 @@ uint32_t kern_main_thread(Cpu **cpu);                      // main thread object
 void kern_main_stack(uint64_t *base, uint64_t *size);      // the main thread's stack, size 0 before kern_main_thread;
                                                            // svc.c reports it to QueryMemory, memory.c does not know it
 void kern_run_on_guest_main(void (*fn)(Cpu *c));           // start the guest main host thread, run fn there, join
+struct PlatThread *kern_guest_main_thread(void);           // that thread while it runs, else NULL (vk_place.c)
 int kern_core_away(void);                                  // give the virtual core up around a blocking host wait
 void kern_core_back(int *away);
 void kern_checkpoint(void);                                // preemption point, at every SVC and indirect call
@@ -359,6 +364,7 @@ void frame_logic_hz_reread(void);                          // probes: the next f
 // callers keep it and test it with RT_KNOB_ON. The perf line counts the B frames of its window (tools/ab_summary.py
 // compares the windows that are wholly A or wholly B).
 int rt_ab(void);
+void power_hold_start(void);   // power_hold.c, from rt_boot: the "performance" power profile held (MKW_POWER_PROFILE)
 int rt_knob(const char *name, const char *def);
 #define RT_KNOB_ON(mode) ((mode) == 2 ? rt_ab() : (mode) == 3 ? !rt_ab() : (mode))
 extern volatile uint64_t nvn_timestamp_last; // nvn_ext.c: the counter timestamp the game read last (ticks)
@@ -411,6 +417,7 @@ void frame_rate_init(uint64_t patch_page);                 // and point the fram
 void race_scene_host(uint64_t patch_page);                 // race_scene.c: register its host function (patches.c)
 void race_scene_init(uint64_t patch_page);                 // point the race nodes' start slots at it (after seqwatch)
 int race_scene_on(void);                                   // the game is in a race (game.c: 20 and 15 fps only there)
+int race_scene_course(void);       // a race, or the standings over its course after the finish (patches.c map icons)
 int race_scene_time_trial(void);                           // in time trial (game.c: MKW_LOGIC_HZ back to 60 there)
 // ---- boot (boot.c, main.c)
 typedef struct { const char *exefs, *romfs, *profile; int boot; double seconds; const char *shot, *gpu, *profile_base; } RtConfig;
@@ -449,3 +456,4 @@ int probe_gpu_clocks(void);                                // clk_probe.c: the G
 
 int vk_texpre_encode(void);                                  // vk_texpre.c: --texpre (BC7 of the recorded ASTC textures)
 int vk_pipeline_prewarm_main(void);                          // vk_pipe_pairs.c: --prewarm (setup's warm step, no game)
+int vk_gpu_key_main(void);                                   // vk_gpu_check.c: --gpu-key (the warm step's GPU and driver)

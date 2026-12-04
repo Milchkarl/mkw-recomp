@@ -348,8 +348,9 @@ static void live_scan(void *arg) {
             int st = plat_mem_state(a, end, &b);
             if (b <= a) break;
             for (uint64_t c = a; (st == PLAT_PROT_RW || st == PLAT_PROT_READ) && c < b; c += 2ull << 20) {
-                uint64_t ce = c + (2ull << 20) < b ? c + (2ull << 20) : b, lo = c;
+                uint64_t ce = c + (2ull << 20) < b ? c + (2ull << 20) : b;
 #ifndef _WIN32
+                uint64_t lo = c;
                 // Only the pages in memory: the rest of the heap was never touched. mincore counts the kernel's pages
                 // (16 KiB on Apple silicon) from one of them: c is a guest page, so the first may start before it.
                 const uint64_t ps = (uint64_t)sysconf(_SC_PAGESIZE), c0 = c & ~(ps - 1);

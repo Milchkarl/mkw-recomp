@@ -173,29 +173,52 @@ void input_sdl_idle(void) {
     if (cur_pending) cursor_apply();
 }
 
-void input_sdl_event(const SDL_Event *e) {
-    switch (e->type) {
-    case SDL_EVENT_KEY_DOWN:
-    case SDL_EVENT_KEY_UP: {
+// The keys and mouse buttons held (key_held, esc_held, f8_held), from a key or button event of either window.
+static void hold(const SDL_Event *e) {
+    if (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) {
         int down = e->type == SDL_EVENT_KEY_DOWN;
-        if (e->key.scancode == SDL_SCANCODE_ESCAPE) {
-            plat_xchg32(&esc_held, down);
-            // Esc is unbound in the game layout: it releases the cursor and opens the menu (ui/menu/menu_sdl.cpp)
-            if (down && !e->key.repeat && !(cur_rel & CUR_REL)) plat_xchg32(&cur_rel, CUR_REL | CUR_ESC);
-        }
+        if (e->key.scancode == SDL_SCANCODE_ESCAPE) plat_xchg32(&esc_held, down);
         if (e->key.scancode == SDL_SCANCODE_F8) plat_xchg32(&f8_held, down);
         int k = key_of_sc(e->key.scancode);
         if (k) key_held[k] = (uint8_t)down;
-        break;
-    }
-    case SDL_EVENT_MOUSE_BUTTON_DOWN:
-    case SDL_EVENT_MOUSE_BUTTON_UP: {
-        int down = e->type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+    } else if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN || e->type == SDL_EVENT_MOUSE_BUTTON_UP) {
         int k = mouse_key(e->button.button);
-        if (k) key_held[k] = (uint8_t)down;
-        if (down && (cur_rel & CUR_REL)) plat_xchg32(&cur_rel, 0);   // a click in the window captures again
-        break;
+        if (k) key_held[k] = (uint8_t)(e->type == SDL_EVENT_MOUSE_BUTTON_DOWN);
     }
+}
+
+static void let_go(void) {
+    memset((void *)key_held, 0, sizeof key_held);
+    plat_xchg32(&esc_held, 0);
+    plat_xchg32(&f8_held, 0);
+}
+
+// The start screen's window (ui/launcher/launcher.cpp, ui/shell/host/shell_host.cpp) never reached key_held, so a
+// binding's capture in its Settings > Controls saw no key at all (#1080: keyboard-only players kept the defaults). Its
+// keys and buttons count while it has the focus, with no cursor capture and no Esc opening the game's menu; e NULL
+// when it closes, so a key held then (Enter on Play) is not held in the game.
+void input_sdl_menu_event(SDL_Window *w, const SDL_Event *e) {
+    if (!e) {
+        let_go();
+        plat_xchg32(&focused, 0);
+        return;
+    }
+    plat_xchg32(&focused, (SDL_GetWindowFlags(w) & SDL_WINDOW_INPUT_FOCUS) != 0);
+    if (e->type == SDL_EVENT_WINDOW_FOCUS_LOST) let_go();   // the key-ups go elsewhere
+    else hold(e);
+}
+
+void input_sdl_event(const SDL_Event *e) {
+    hold(e);
+    switch (e->type) {
+    case SDL_EVENT_KEY_DOWN:
+        // Esc is unbound in the game layout: it releases the cursor and opens the menu (ui/menu/menu_sdl.cpp)
+        if (e->key.scancode == SDL_SCANCODE_ESCAPE && !e->key.repeat && !(cur_rel & CUR_REL))
+            plat_xchg32(&cur_rel, CUR_REL | CUR_ESC);
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        if (cur_rel & CUR_REL) plat_xchg32(&cur_rel, 0);   // a click in the window captures again
+        break;
     case SDL_EVENT_MOUSE_MOTION:
         if (captured) {
             rem_x += e->motion.xrel;
@@ -212,9 +235,7 @@ void input_sdl_event(const SDL_Event *e) {
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         plat_xchg32(&focused, 0);
         plat_xchg32(&cur_rel, 0);   // coming back (Alt+Tab) captures again
-        memset((void *)key_held, 0, sizeof key_held);   // the key-ups go elsewhere
-        plat_xchg32(&esc_held, 0);
-        plat_xchg32(&f8_held, 0);
+        let_go();                   // the key-ups go elsewhere
         break;
     }
     cursor_apply();

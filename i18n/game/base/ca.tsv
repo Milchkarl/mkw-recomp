@@ -1547,3 +1547,50 @@ Ver180/Ver180/PhotoMode_Filter_05	Filtre: 5
 Ver180/Ver180/PhotoMode_Filter_06	Filtre: 6
 Ver180/Ver180/PhotoMode_Filter_07	Filtre: 7
 Ver180/Ver180/PhotoMode_Filter_08	Filtre: 8
+# New in 1.9.0 (labels 1.8.0 does not have)
+LayoutMsg/Arrow_01/T_L_00	L
+LayoutMsg/Arrow_01/T_R_00	R
+Ver190/Ver190/Adjust_Name_Race_AirshipFortress_B_00	Fortalesa Aèria 2
+Ver190/Ver190/Adjust_Name_Race_DKPass_B_00	DK Alpí 2
+Ver190/Ver190/Adjust_Name_Race_DesertHills_B_00	Desert Sol-Sol 2
+Ver190/Ver190/Adjust_Name_Race_FirstCircuit_D_00	Circuit Mario Bros. 2
+Ver190/Ver190/Adjust_Name_Race_KoopaTroopaBeach_B_00	Platja Koopa 2
+Ver190/Ver190/Adjust_Name_Race_LagoonCity_B_00	Ciutat Salina 2
+Ver190/Ver190/Adjust_Name_Race_ShyGuyBazaar_B_00	Basar Shy Guy 2
+Ver190/Ver190/Adjust_Name_Race_WarioStadium_G_00	Estadi Wario 2
+Ver190/Ver190/Name_Race_AirshipFortress_B_00	Fortalesa Aèria 2
+Ver190/Ver190/Name_Race_DKPass_B_00	DK Alpí 2
+Ver190/Ver190/Name_Race_DesertHills_B_00	Desert Sol-Sol 2
+Ver190/Ver190/Name_Race_FirstCircuit_D_00	Circuit Mario Bros. 2
+Ver190/Ver190/Name_Race_KoopaTroopaBeach_B_00	Platja Koopa 2
+Ver190/Ver190/Name_Race_LagoonCity_B_00	Ciutat Salina 2
+Ver190/Ver190/Name_Race_ShyGuyBazaar_B_00	Basar Shy Guy 2
+Ver190/Ver190/Name_Race_WarioStadium_G_00	Estadi Wario 2
+Ver190/Ver190/ReplayList_GP_01	Copa Plàtan
+Ver190/Ver190/ReplayList_GP_02	Copa Flor
+Ver190/Ver190/ReplayList_GP_03	Copa Bolet
+Ver190/Ver190/ReplayList_GP_04	Copa Fulla
+Ver190/Ver190/ReplayList_GP_05	Copa Closca
+Ver190/Ver190/ReplayList_GP_06	Copa Estrella
+Ver190/Ver190/ReplayList_GP_07	Copa Llampec
+Ver190/Ver190/ReplayList_GP_08	Copa Especial
+Ver190/Ver190/ReplayList_SV_01	Ral·li Turbo
+Ver190/Ver190/ReplayList_SV_02	Ral·li Gel
+Ver190/Ver190/ReplayList_SV_03	Ral·li Lluna
+Ver190/Ver190/ReplayList_SV_04	Ral·li Espines
+Ver190/Ver190/ReplayList_SV_05	Ral·li Cireres
+Ver190/Ver190/ReplayList_SV_06	Ral·li Gla
+Ver190/Ver190/ReplayList_SV_07	Ral·li Núvol
+Ver190/Ver190/ReplayList_SV_08	Ral·li Cor
+Ver190/Ver190/ReplayList_SV_09	Ral·li Trepant
+Ver190/Ver190/ReplayList_SV_10	Ral·li Bumerang
+Ver190/Ver190/ReplayList_SV_11	Ral·li Helicòpter
+Ver190/Ver190/ReplayList_SV_12	Ral·li Nap
+LayoutMsg/ReplayList_00/T_Text_00	No hi ha repeticions disponibles.
+Ver190/Ver190/Name_GP21	{0E 0000 0002 0002 0052}Ral·li Ploma
+Ver190/Ver190/Name_GP22	{0E 0000 0002 0002 0052}Ral·li Gat de la Sort
+Ver190/Ver190/ReplayList_Icon_00	Repeticions
+Ver190/Ver190/ReplayList_None_00	No hi ha repeticions disponibles.
+Ver190/Ver190/ReplayList_SV_13	Ral·li Ploma
+Ver190/Ver190/ReplayList_SV_14	Ral·li Gat de la Sort
+Ver190/Ver190/StatePopup_00	Estic fent una missió!

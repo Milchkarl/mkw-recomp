@@ -40,7 +40,7 @@ static int frames_open(void) {
     return 1;
 }
 
-void frames_row(uint64_t frame, uint64_t interval_ns, const uint64_t wait_ns[PERF_N], uint64_t replay_ns) {
+void frames_row(uint64_t frame, uint64_t interval_ns, const uint64_t wait_ns[], uint64_t replay_ns) {
     if (!state) state = frames_open();
     if (state < 0 || !interval_ns) return;   // the first present has no interval
     int64_t world = frame_ab_clock_us();   // tools/runner/abstat.py's blocks: the clock rt_ab splits

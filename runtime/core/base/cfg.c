@@ -53,6 +53,8 @@ static const CfgRow rows[] = {
     S("FPS", "display", "auto", "auto|game|60|30|20|15", LIVE),
     S("LOGIC_HZ", "display", "60", "60|120|144|240", RESTART),
     S("LOW_LATENCY", "display", "1", "0|1", LIVE),
+    // Linux: the "performance" power profile held while the game runs (core/boot/power_hold.c, #1081)
+    S("POWER_PROFILE", "display", "1", "0|1", LIVE),
     S("FRAMEGEN", "display", "off", "off|auto|2|3|4|120", LIVE),
     // the screen has variable refresh (FreeSync, G-Sync), told by the player: Vulkan does not say whether it is on.
     // Off, frame generation's Automatic uses only the factors that split the refreshes evenly (vk_framegen.c fits)
@@ -72,7 +74,7 @@ static const CfgRow rows[] = {
     // psychov; not a menu row
     S("HDR_SYSTEM", "display", "", NULL, LIVE),
     S("DEVICE_PROFILE", "display", "auto", "auto|desktop|deck", RESTART),
-    S("RESOLUTION", "display", "original", "original|540|720|900|1080|1440|2160", RESTART),
+    S("RESOLUTION", "display", "original", "original|540|720|900|1080|1440|2160|2880", RESTART),
     S("ASPECT", "display", "16:9", "16:9|window|21:9|32:9|48:9", RESTART),
     S("HUD_POSITION", "display", "16:9", "16:9|edges", RESTART),   // the race HUD in the middle 16:9 or at the screen edges
     // temporal upscaling in the place of the game's own (vk_temporal.c): the engine is live, the quality sets the
@@ -355,6 +357,7 @@ static const CfgRow rows[] = {
     K("MENU_TEST_SET"),
     K("MESH_COMPUTE"),
     K("MINIMAL_LAYOUT"),
+    K("MIRROR_FREE"),
     K("MIRROR_GAP"),
     K("NGX_LOG"),
     K("ONE_PER_CORE"),
@@ -370,6 +373,7 @@ static const CfgRow rows[] = {
     K("PIPE_TRACE"),
     K("PIPE_WORKERS"),
     K("POOL_SPILL"),
+    K("PRESNAP_PERIOD"),
     K("PRIV_LOG"),
     K("PROBE"),
     K("PROFILE"),
@@ -448,6 +452,8 @@ static const CfgRow rows[] = {
     K("USNAP_SSBO_ANY"),
     K("USNAP_TAKE_PAR"),
     K("USNAP_VBUF"),
+    K("VK_MEM_PRIORITY"),
+    K("VK_MEM_PRIORITY_DRY"),
     K("VK_NO_FLOAT64"),
     K("VK_RECORDER"),
     K("VK_RT_RESERVE"),
@@ -461,6 +467,9 @@ static const CfgRow rows[] = {
     K("VS_OUTS"),
     K("WB_PAR"),
     K("WHEEL_FEEL_LOG"),   // input/kart_feel.c: the road feel's raw values four times a second, for tuning
+    K("WW_VOLATILE"),
+    K("WW_VOLATILE_RESET"),
+    K("WW_VOLATILE_RUN"),
 };
 #define N_ROWS (sizeof rows / sizeof *rows)
 

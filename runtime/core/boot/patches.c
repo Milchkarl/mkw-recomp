@@ -23,6 +23,7 @@
 #include "hud_layouts.h"
 #include "host.h"
 #include "version.h"
+#include "vk.h"
 
 #define OUTPUT_SIZE 0xfd0   // patch page offset of the output size (recomp/patches-mkw.txt, set output)
 #define OUTPUT_SCENE_SCALE 0.65   // the docked scene renders at this share of For3D (sdk/fs/romfs_res.c SCENE_SCALE)
@@ -41,6 +42,7 @@
 #define DISPLAY_SET_HOST 0xf00   // patch page offset of host_display_set (set display, 1.8.0)
 #define LOGIC_HZ_HOST 0xde0      // patch page offset of host_logic_step (set logichz)
 #define LOGIC_IV_HOST 0xdd0      // patch page offset of host_logic_copy (set logichz)
+#define MOTION_BUDGET_HOST 0xd10 // below graphchk_edge.c's last host, at 0xd20 (1.8.0 motion bake)
 #define PANE_MATRIX_HOST 0xdf0   // patch page offset of host_pane_matrix (set aspect), below race_scene.c's
                                  // 0xe00-0xef0: race_scene.c, one per node (RT_RACE_HOST)
 // The guest functions the sets call or recognise, per game version (version.h; 1.0.0: main+0x233358 RenderBuffer
@@ -55,6 +57,20 @@
 #define GUEST_EXPHEAP_CREATE rt_main_addr(rt_version()->expheap_create)
 #define GUEST_RANDOM_CTOR_LR rt_main_addr(rt_version()->random_ctor_lr)
 #define GUEST_RANDOM_CTOR2_LR rt_main_addr(rt_version()->random_ctor2_lr)
+
+// Each pose occupies one 3x4 float matrix per bone in workgroup memory. On a 32 KiB device the
+// original 48 KiB batches let different lanes overwrite one another's matrices (including the
+// collision poses). Round down to whole poses so ceil(total bytes / budget) allocates enough
+// batch records for the floor(budget / pose bytes) poses the game puts in each dispatch.
+static void host_motion_budget(Cpu *c) {
+    uint32_t pose = LD16(c->x[19] + 0x18) * 48u;
+    uint32_t limit = vk_compute_shared_limit();
+    float budget = 49152.0f;
+    if (limit < 49152 && pose)
+        budget = (float)(pose > limit ? pose : limit / pose * pose);
+    c->v[1] = 0;
+    memcpy(&c->v[1], &budget, sizeof budget);
+}
 
 // The shadow set: MKW_SHADOW_SIZE (Graphics tab) in place of the cascaded shadow map size the game picks (3072 docked,
 // 2048 handheld). Only a square buffer of 512 or more is resized: what the site's caller (main+0x22d45c) creates.
@@ -602,7 +618,7 @@ static void ui_prompt_place(float *g, int ax, float scale) {
 //   HUD_WIDEN: as wide as the picture on a wider one, no move, children included (a band inside a moved group, or a
 //     container of bands).
 //   HUD_MINIMAP: the race minimap, which game code places: to the right edge, at the same share of the height; the
-//     racers' map icons (MapIcon_00, its own layouts, also placed by code) inside its rect move with it.
+//     racers' and items' map icons (MapIcon_00/01, their own layouts, also placed by code) inside its rect move with it.
 //   HUD_SUBMAP: free roam's round minimap (SubMonitor): to its edge as HUD_EDGE, and the map icons inside its rect
 //     move with it (outside a race too; hud_map_icon).
 // Names, parents, positions and animations: the 1.8.0 layouts (names, numbers and flags only) and MKW_HUD_PROBE logs.
@@ -923,8 +939,11 @@ static int hud_band_child(uint64_t pane) {
 // sub: the rect is SubMonitor's (HUD_SUBMAP).
 static struct { float x0, y0, x1, y1, dx, dy; int valid, sub; } hud_map;
 
-// A racer's map icon: the root content pane (N_All_00, under its layout's RootPane) of a MapIcon_* instance, in a race,
-// inside the minimap's rect (with a margin for the icon) before the move. Its children (N_All_01 ...) follow it.
+// A racer's map icon: the root content pane (N_All_00, under its layout's RootPane) of a MapIcon_* instance, in a race
+// or the standings after its finish (race_scene_course: at the finish the race ends for race_scene_on while the map
+// stays, and the icons fell back to the 16:9 map, #1093), inside the minimap's rect (with a margin for the icon) before
+// the move. Its children (N_All_01 ...) follow it. An item's icon (MapIcon_01: the incoming blue shell) has N_Root_00
+// there, with N_All_00 below it (#1093).
 // (A first version took N_All_01 and required a RootPane with no parent; the icons are parts of another layout, so it
 // never matched, and at 21:9 and 32:9 they stayed behind the moved map: v180p3-candidate-w21/w32.)
 static int hud_in_map(const float *g) {
@@ -962,7 +981,7 @@ static int hud_map_icon(uint64_t pane, const float *g, int layout) {
                    pane_name(parent), g[3], g[7], layout >= 0 ? hud_layouts[layout].name : "?", move);
         return move;
     }
-    if (strncmp(pane_name(pane), "N_All_00", 24)) return 0;
+    if (strncmp(pane_name(pane), "N_All_00", 24) && strncmp(pane_name(pane), "N_Root_00", 24)) return 0;
     if (!parent || strncmp(pane_name(parent), "RootPane", 24)) return 0;
     int in = hud_in_map(g);
     static int n;
@@ -970,9 +989,9 @@ static int hud_map_icon(uint64_t pane, const float *g, int layout) {
         n++;
         uint64_t grand = pane_parent(parent);
         rt_log("hud: icon? at %.1f,%.1f in map %.1f..%.1f,%.1f..%.1f: %d, race %d, root's parent %.24s", g[3], g[7],
-               hud_map.x0, hud_map.x1, hud_map.y0, hud_map.y1, in, race_scene_on(), grand ? pane_name(grand) : "-");
+               hud_map.x0, hud_map.x1, hud_map.y0, hud_map.y1, in, race_scene_course(), grand ? pane_name(grand) : "-");
     }
-    return in && race_scene_on();
+    return in && race_scene_course();
 }
 
 // MKW_HUD_PROBE=1: each distinct pane/parent/grandparent with its global position, once (finding anchors in a run)
@@ -1262,11 +1281,12 @@ static void output_size(const RtGame *g) {
             // while a smaller one cuts what the game draws past it: the last pass at the 3D scene's lines (For3D =
             // lines / 0.65 docked, #512) and the photo mode's 1.5 x Screen supersample (#515 #545 #687, 2880x1620 at
             // 1080) were clipped to the corner, a x1.5 zoom (p515a/p515b, 26/11/2026: the same photo with the output
-            // at 3840x2160 came out right). So the textures hold 1/0.65 of the lines, 8K at most.
+            // at 3840x2160 came out right). So the textures hold 1/0.65 of the lines, up to 4432 lines for a 2880-line docked scene.
             // (0.1.19's leak at this size, #961 #967 #467, was a recording copy never released, 57151073; capped to the
             // game's 3840x2160 meanwhile, which brought the photo mode's crop back at 2160 lines)
             for (int k = 0; k < 2; k++) wh[k] = ((uint32_t)ceil(wh[k] / OUTPUT_SCENE_SCALE) + 1) & ~1u;
-            if (wh[1] > 4320) wh[0] = wh[0] * 4320u / wh[1] & ~1u, wh[1] = 4320;
+            const uint32_t max_height = 4432;  // ceil(2880 / 0.65), rounded up to even
+            if (wh[1] > max_height) wh[0] = wh[0] * max_height / wh[1] & ~1u, wh[1] = max_height;
         }
         output_wh[0] = wh[0], output_wh[1] = wh[1];
         memcpy((void *)(uintptr_t)(g->patch_page + OUTPUT_SIZE), wh, sizeof wh);
@@ -1293,6 +1313,8 @@ void rt_patches_init(void) {
         const char *e = cfg_get(s->env);
         // a set with a row in the settings table takes its default from there; the generated default serves the rest
         g->patch_on[i] = (uint8_t)(cfg_meta(s->env) ? cfg_bool(s->env) : e && *e ? strcmp(e, "0") != 0 : s->on);
+        if (!strcmp(s->name, "motionbatch") && (!e || !*e))
+            g->patch_on[i] = vk_compute_shared_limit() < 49152;
         n += (size_t)snprintf(list + n, sizeof list - n, "%s%s %s", i ? ", " : "", s->name, g->patch_on[i] ? "on" : "off");
         if (n >= sizeof list) n = sizeof list - 1;
     }
@@ -1350,6 +1372,7 @@ void rt_patch_hosts(void) {
     if (g->npatch_sets) rt_register_host(g->patch_page + PANE_MATRIX_HOST, host_pane_matrix);
     if (g->npatch_sets) rt_register_host(g->patch_page + LOGIC_HZ_HOST, host_logic_step);
     if (g->npatch_sets) rt_register_host(g->patch_page + LOGIC_IV_HOST, host_logic_copy);
+    if (g->npatch_sets) rt_register_host(g->patch_page + MOTION_BUDGET_HOST, host_motion_budget);
     if (g->npatch_sets) frame_rate_host(g->patch_page);
     if (g->npatch_sets) race_scene_host(g->patch_page);
     if (g->npatch_sets) graphchk_hosts(g->patch_page);

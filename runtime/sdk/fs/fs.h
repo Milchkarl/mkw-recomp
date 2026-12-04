@@ -58,6 +58,8 @@ void fs_trace(const char *what, const char *path);         // MKW_TRACE=fs: one 
 // ---- fs_host.c
 void fs_host_set_profile(const char *dir);                 // profile directory; before the first storage mount only
                                                            // (default rt_config()->profile)
+void fs_host_migrate_profile(const char *from, const char *to);   // from's profile copied into to when to has no
+                                                           // account.uid and from has one (RecompLauncher, #1096)
 int fs_save_busy(void);                                    // a save is being written: a save file open for writing,
                                                            // or save data changed in the last 3 s and not committed
 void fs_save_flush(void);                                  // wait for a save Commit still running in the background;

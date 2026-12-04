@@ -108,6 +108,22 @@ int frame_logic_hz_set(void) {
     return hz;
 }
 
+// MKW_FPS in effect: "auto" while a plugin holds the hacks' lock (core/hacks/lock.c, plugin API 7), whatever mkw.ini,
+// the environment or the menu says. A fixed rate the PC does not hold runs the race in slow motion, since each frame
+// advances its interval and no more (#442, #446: 60 forced on 20-25 ms frames); in a session the plugin keeps fair
+// that player falls behind the others, while auto keeps 1.00x down to 15 fps. Logged when the lock overrides a value.
+static const char *fps_setting(void) {
+    const char *v = cfg_value("MKW_FPS");
+    static int told;
+    int over = hacks_locked() && strcmp(v, "auto");
+    if (over != told) {
+        told = over;
+        rt_log("game: frame rate %s (MKW_FPS %s)", over ? "automatic while a plugin holds the hacks' lock" : "as set",
+               v);
+    }
+    return hacks_locked() ? "auto" : v;
+}
+
 // Game speed, for tools/run/summary.py: game seconds per real second over each window, and how often the interval
 // changed. Below 1 the game runs in slow motion. With MKW_AB, each line ends with the sums of each side in races since
 // the start (real and game seconds, seconds at 30 fps or slower), for tools/run/ab.py: two decimals cannot tell 0.9989x
@@ -146,7 +162,7 @@ static void speed_note(int interval) {
                  "; in races A %.3f s game %.3f s at 30 or slower %.3f s, B %.3f s game %.3f s at 30 or slower %.3f s",
                  sp_ab[0].real, sp_ab[0].game, sp_ab[0].slow, sp_ab[1].real, sp_ab[1].game, sp_ab[1].slow);
     rt_log("game: speed %.2fx over %.1f s (%u frames, %u interval changes, MKW_FPS %s)%s",
-           (double)(clock - sp.clock0) / n / real, real, sp.frames, sp.changes, cfg_value("MKW_FPS"), sides);
+           (double)(clock - sp.clock0) / n / real, real, sp.frames, sp.changes, fps_setting(), sides);
     sp.t0 = now, sp.clock0 = clock, sp.frames = sp.changes = 0;
 }
 
@@ -261,7 +277,7 @@ static int auto_want(uint64_t obj) {
 static void host_frame_update(Cpu *c) {
     static int saved = -1;
     uint32_t *fixed = (uint32_t *)(uintptr_t)(c->x[0] + FRAME_FIXED);
-    const char *fps = cfg_value("MKW_FPS");
+    const char *fps = fps_setting();   // auto while a plugin holds the hacks' lock
     // A full-screen movie (a cup opening) goes at the game's own choice, 60 or 30 as on the console, whatever MKW_FPS
     // says: at 15 it played at 15 and its skip (core/hacks/skip.c, presses counted in 60 Hz ticks) never landed
     // (gp15a, vis2: "no end of the movie after 600 ticks"; Adrià 15/11/2026: "el vídeo no se salta y se ve laggeado")

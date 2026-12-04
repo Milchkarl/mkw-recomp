@@ -1,0 +1,255 @@
+# Code patches of MKW 1.9.0 (exefs/main build id f5d2aabbe31e639e; recomp/versions.py). Only main differs from 1.8.0
+# (sdk, subsdk0, subsdk1 and rtld are byte-identical), so every set is 1.8.0's (patches-mkw-180.txt), found again in
+# this executable (02/12/2026): each site is the 1.8.0 site's instruction in the same function, matched by the code
+# around it (PC-relative fields masked; the functions moved, their code is the same), its original word checked and a
+# bl's callee mapped to the 1.8.0 callee's twin. The comments are 1.8.0's, with its addresses; each site line names its
+# 1.8.0 site. What differs in 1.9.0:
+# - zstd: the one-shot wrapper (main+0xe750, 1.8.0's e1c60) calls ZSTD_decompressMultiFrame (main+0xf340, both frame
+#   magics) only without a DDict (x5 = 0; x5, x6, x7 = 0 at the call, as host_multiframe reads them); with one it goes
+#   to main+0xd030, which stays the guest's.
+# - seed: the GetSystemTick + 0x6c078965 rule gives 22 sites. The twin of 1.0.0's main+0x2cc030 (1.8.0's 1d6850, two
+#   calls) makes three calls again here, as in 1.0.0 (1e049c, 1e0534, 1e05b0); main+0x92d130 (1.8.0's 915cbc) is left
+#   alone as there. Two are new in 1.9.0, with no twin in 1.8.0: main+0x81ad40 seeds a sead::Random's four words
+#   from the tick (eor/madd with 0x6c078965, as the constructors do), so it is a site; main+0x8a0364 and its second
+#   call 8a03a0 drop the tick (x0 unused, the words come from w21) and are left alone (03/12/2026).
+#
+# Spin waits (tools/cpu/spin_waits.py --modules main,subsdk0,subsdk1,sdk --patches, 02/12/2026).
+# 80 in main: 1.8.0's main+0xe9a08 (a cbz to itself) has no twin, its function changed.
+# main: 80 spin waits
+spin main 911c4 91238   # 17 instructions; stc
+spin main 187770 187778   # 3 instructions; loads
+spin main 187f10 187f18   # 3 instructions; loads
+spin main 18974c 189754   # 3 instructions; loads
+spin main 18986c 189874   # 3 instructions; loads
+spin main 189fa0 189fa8   # 3 instructions; loads
+spin main 18e2ec 18e2f4   # 3 instructions; loads
+spin main 18e408 18e410   # 3 instructions; loads
+spin main 18eb40 18eb48   # 3 instructions; loads
+spin main 18f920 18f928   # 3 instructions; loads
+spin main 190494 19049c   # 3 instructions; loads
+spin main 5e14e8 5e1538   # 7 instructions; loads
+spin main 5e1544 5e1594   # 7 instructions; loads
+spin main 5e159c 5e15ec   # 7 instructions; loads
+spin main 68f960 68fb4c   # 10 instructions; loads
+spin main 6e9854 6e9874 6e98a0 6e9930 6e9970   # 19 instructions; loads
+spin main 6eb204 6eb254 6eb280 6eb3d8   # 16 instructions; loads
+spin main 6eb2cc 6eb2ec 6eb318 6eb360   # 16 instructions; loads
+spin main 7a3f34 7a3f8c   # 14 instructions; loads
+spin main 7ae150 7ae15c   # 4 instructions; loads
+spin main a647cc a647f4   # 3 instructions; loads
+spin main a96100 a9619c   # 23 instructions; loads
+spin main a96830 a968cc   # 23 instructions; loads
+spin main b94b1c b94b24   # 3 instructions; loads
+spin main e8815c e88164   # 3 instructions; loads
+spin main e887b0 e887b8   # 3 instructions; loads
+spin main f066cc f06704   # 5 instructions; loads
+spin main f3547c f35488 f354c8   # 20 instructions; loads
+spin main 10401a0 10401b8   # 7 instructions; loads
+spin main 10d6560 10d6694   # 17 instructions; loads
+spin main 10df54c 10df564 10df580   # 13 instructions; loads
+spin main 11954c8 119557c   # 19 instructions; stc
+spin main 1656b34 1656b48 1656b88   # 10 instructions; loads
+spin main 16f2940 16f29a4   # 9 instructions; loads
+spin main 1702604 170265c   # 14 instructions; loads
+spin main 174155c 17416b4 17416bc 17416c4   # 13 instructions; stc
+spin main 1757580 1757590   # 5 instructions; loads
+spin main 18d33a4 18d33b0   # 4 instructions; loads
+spin main 1a459cc 1a459e0   # 6 instructions; loads
+spin main 1acd008 1acd0a4   # 6 instructions; loads
+spin main 1b23208 1b232a4   # 6 instructions; loads
+spin main 1b952c8 1b952d4 1b952f0   # 11 instructions; loads
+spin main 1b97520 1b9752c 1b97534   # 6 instructions; loads
+spin main 1b9760c 1b97618 1b97620   # 6 instructions; loads
+spin main 1bb37a0 1bb37dc 1bb3844   # 18 instructions; loads
+spin main 1bc488c 1bc489c   # 5 instructions; loads
+spin main 2282c74 2282cb0   # 10 instructions; loads
+spin main 24c86dc 24c8704   # 3 instructions; loads
+spin main 265dd68 265dd90   # 3 instructions; loads
+spin main 2694690 2694698   # 3 instructions; loads
+spin main 26c64a4 26c64bc   # 7 instructions; loads
+spin main 2727c74 2727cbc   # 3 instructions; loads
+spin main 273118c 27311f4   # 8 instructions; loads
+spin main 27312d8 2731340   # 8 instructions; loads
+spin main 273dc68 273dc88   # 4 instructions; loads
+spin main 273dd4c 273dd6c   # 4 instructions; loads
+spin main 28fe7a0 28fe7a8   # 3 instructions; loads
+spin main 28ff970 28ff978   # 3 instructions; loads
+spin main 28ffe58 28ffe60   # 3 instructions; loads
+spin main 2900830 2900838   # 3 instructions; loads
+spin main 29008ec 29008f4   # 3 instructions; loads
+spin main 2900978 2900980   # 3 instructions; loads
+spin main 2901078 2901080   # 3 instructions; loads
+spin main 2901160 2901168   # 3 instructions; loads
+spin main 2901934 290193c   # 3 instructions; loads
+spin main 2901a64 2901a6c   # 3 instructions; loads
+spin main 2901b68 2901b70   # 3 instructions; loads
+spin main 2901d50 2901d58   # 3 instructions; loads
+spin main 2901e48 2901e50   # 3 instructions; loads
+spin main 290332c 2903334   # 3 instructions; loads
+spin main 29033f0 29033f8   # 3 instructions; loads
+spin main 2903578 2903580   # 3 instructions; loads
+spin main 2904c84 2904c8c   # 3 instructions; loads
+spin main 2904d38 2904d40   # 3 instructions; loads
+spin main 2905d24 2905d2c   # 3 instructions; loads
+spin main 2905df4 2905dfc   # 3 instructions; loads
+spin main 2909d6c 2909d74   # 3 instructions; loads
+spin main 290a5d8 290a5e0   # 3 instructions; loads
+spin main 290a668 290a670   # 3 instructions; loads
+spin main 29aade0 29aade4   # 2 instructions; loads
+# subsdk0: 2 spin waits
+spin subsdk0 80f40 80f4c   # 4 instructions; loads
+spin subsdk0 82384 82394   # 5 instructions; loads
+# subsdk1: 10 spin waits
+spin subsdk1 14160 14210 14250 14268   # 16 instructions; loads
+spin subsdk1 1c880 1c8a8   # 11 instructions; loads
+spin subsdk1 1cad4 1caf8   # 10 instructions; loads
+spin subsdk1 386a0 386d0   # 5 instructions; loads
+spin subsdk1 38724 387a4   # 5 instructions; loads
+spin subsdk1 3bf88 3bfa8   # 9 instructions; loads
+spin subsdk1 3c008 3c028   # 9 instructions; loads
+spin subsdk1 3f640 3f644   # 2 instructions; loads
+spin subsdk1 3f670 3f6f0   # 11 instructions; loads
+spin subsdk1 21350c 213514   # 3 instructions; loads
+# sdk: 4 spin waits
+spin sdk 27aa30 27aa38   # 3 instructions; loads
+spin sdk 349840 349850   # 5 instructions; loads
+spin sdk 5ce968 5ce980   # 7 instructions; loads
+spin sdk 70c68c 70c7b8 70c7c8   # 32 instructions; loads
+
+# LAN play (MKW_LAN=1), as 1.0.0's lan set (patches-mkw.txt): the title menu's page setup main+0xbdfbe0 (1.0.0's
+# main+0xbf1cf8: same prologue, sub sp #0x2b0, the two stores of [x0+0x368]->+0x68) clears the Wireless/LAN Play choice,
+# now a byte at +0x784 (1.0.0: +0x77c, the page's fields moved by 8); w20 holds 1 there (mov w20, #1 at main+0xbdfc14,
+# callee-saved across the bl at +0xbdfc24), so the store keeps LAN Play chosen.
+set lan MKW_LAN 0
+site lan main c66e6c 391e127f 391e1274   # strb wzr, [x19, #0x784] -> strb w20: LAN Play chosen; 1.0.0's bf1d44; 1.8.0's bdfc2c
+
+# zstd on the host's libzstd (runtime/sdk/ov/ov_zstd.c). main+0xe2280 is ZSTD_decompressMultiFrame: the only function
+# with both frame magics (0xfd2fb528, 0x184d2a50); main+0xe1c60, the one-shot wrapper (0xd0 bytes, the call at +0x94 as
+# 1.0.0's main+0x407d34), and main+0xf0a10 call it.
+set zstd MKW_ZSTD_NATIVE 1
+site zstd main e7e4 940002d7 94e04a03   # bl ZSTD_decompressMultiFrame -> host_multiframe (patch page + 0xff0); 1.8.0's e1cf4
+site zstd main 94df4 97fde953 94de307f   # same; 1.8.0's f0c34
+# The loads stream: main+0xdeca0 (stream, src, size, ddict), the same object layout as 1.0.0's main+0x6532b4 (state
+# byte, +0x10 room, +0x14 left, +0x20 staging, +0x28/+0x2c staging size and bytes, +0x30 DCtx), feeds chunks to
+# ZSTD_decompressContinue (main+0xdf000, reads the DCtx's +0x7068); its only call is from main+0xdec20.
+site zstd main bc4c 94000011 94e054e5   # bl main+0xdeca0 -> host_stream (patch page + 0xfe0); 1.8.0's dec5c
+
+# The game's output size: GraphicsSystem's constructor (main+0xdce7d0, the function naming "GraphicsSystem", as 1.0.0's
+# main+0xcf3514) builds it in x10 and stores it at [sp, #0x24], the same slot as 1.0.0; 1.8.0 fixes 3840 | 2160 << 32
+# there (the 3D still renders at the RomFS's 1440 lines). main+0xb879f0's 2560x1440 pair is a table of display modes
+# (720, 1080, 1440, 2160 lines), not the output: patching it left the targets at 2560x1440 (pr450-180, wth180b).
+set output MKW_OUTPUT_PATCH 0
+site output main 3073e0 d281e00a @page:x10 f947e94a   # mov x10, #0xf00 -> adrp x10, page; ldr x10, [x10, #0xfd0]; 1.8.0's dce850
+site output main 3073e4 f2c10e0a d503201f   # movk x10, #0x870, lsl #32 -> nop; 1.8.0's dce854
+
+# No camera (new in 1.8.0, GameChat's USB camera): main+0xcdebc0 opens the camera service (nn::camera::sdk::
+# CreateCameraContext, then CMIF requests on the handle it returns) and aborts when that fails; this runtime has no
+# console services. Its caller main+0xcdc2f0 ignores its result, and the camera functions it sets up only run once a
+# chat turns a camera on (nn::chat never starts here, runtime/sdk/ov/ov_chat.c): skipping the call leaves the game as on
+# a console with no camera attached. MKW_CAMERA_SKIP=0 runs it (and stops at the abort).
+set camera MKW_CAMERA_SKIP 1
+site camera main d1f184 94000757 d503201f   # bl main+0xcdebc0 -> nop; 1.8.0's cdc344
+# The next call, main+0xcdc560, asks the camera service (the object main+0xcdebc0 made) for its event and attaches it
+# to the SystemEventType at x0 (x19+0x180): host_camera_event (patches.c) makes that a real event that never fires.
+site camera main d1f18c 94000085 94ac0771   # bl main+0xcdc560 -> host_camera_event (patch page + 0xf50); 1.8.0's cdc34c
+
+# Camera aspect: main+0x8a5b0 is 1.0.0's main+0x460c10 (one caller, three callees, 0x270 bytes against 0x2a8, its
+# prologue saves x30); its two fdiv s0, s0, s1 before str s0, [x8, #0xb0] are the only pair of main, with w in s0 and h
+# in s1 as host_aspect expects (fsub s0, s0, s2 and fsub s1, s1, s3 just before).
+set aspect MKW_ASPECT_PATCH 0
+site aspect main 7c924 1e211800 94de9197   # fdiv s0, s0, s1 -> bl host_aspect (patch page + 0xf80); 1.0.0's 460d40; 1.8.0's 8a6d4
+site aspect main 7c9d4 1e211800 94de916b   # same; 1.0.0's 460dfc; 1.8.0's 8a784
+# DrawInfo's projection getter: main+0x17ed900 is byte-identical to 1.0.0's main+0x1682c9c. Its two callers are
+# main+0x17f3af0 (1.0.0's 1688fdc: same x21-x23 setup) and main+0x1805e10 (1.0.0's 169ada0, the pane in x21).
+site aspect main 1835120 97ffe738 947faf94   # bl getter -> bl host_ui_proj (patch page + 0xf70); 1.0.0's 1689110; 1.8.0's 17f3c20
+site aspect main 184741c 97ff9e79 947f66d5   # same; 1.0.0's 169aeb0; 1.8.0's 1805f1c
+# 1.0.0's main+0x168a22c is main+0x17f4cb0 here, with DrawInfo in x21 and the rows loaded into q0 and q4 (q2 holds
+# another row by then): host_ui_rows2 (patches.c) in place of host_ui_rows.
+site aspect main 1836584 ad4092a0 947faa6f   # ldp q0, q4, [x21, #0x10] -> bl host_ui_rows2 (patch page + 0xf40); 1.8.0's 17f5084
+# nn::vfx2's view copy to the GPU in main+0x139aa0 (1.0.0's d60a0, issue #425): bl memcpy -> bl host_fx_view (patch
+# page + 0xf20). The group draw that calls it (main+0x137b40, through main+0x139570) passes its group as a mask
+# (1 << group) that main+0x139570 keeps in w22: RtVersion.fx_group_* (version.c).
+site aspect main 16e9c0 94a9c7c0 94dac958   # 1.8.0's 139b60
+# nn::ui2d's pane global-matrix builder main+0x17f89f0 (pane+0x70, 3x4, from its translation, rotation, scale at
+# +0x30..+0x4c, flags at +0x58/+0x5b and its parent's (+0x18) global matrix): its only three callers (no tail branches)
+# call host_pane_matrix (patches.c), which calls it and then places the character and kart lists' capture masks for a
+# wider output.
+site aspect main 326544 94544e6b 94d3ea2b   # bl main+0x17f89f0 -> bl host_pane_matrix (patch page + 0xdf0); 1.8.0's 2f65c4
+site aspect main 182dde8 94003042 947fcc02   # same; 1.8.0's 17ec8e8
+site aspect main 183ac24 97fffcb3 947f9873   # same; 1.8.0's 17f9724
+
+# Race FOV for tall Window (host_camera_fov, patches.c): main+0x88f30 is 1.0.0's main+0x45f524 (the only caller of
+# main+0x8a5b0, 1.0.0's 460c10); the same block stores the FOV at [entry+0xa0] and its sinf/cosf/tanf at +0xa4..0xac,
+# with the entry in x20 and the half factor in s14 (version.c fov_entry_x, fov_half_v). Separate set, as in 1.0.0.
+set vertplus MKW_VERTPLUS_PATCH 0
+site vertplus main 7b6f4 1e2e0808 94de960f   # fmul s8, s0, s14 -> bl host_camera_fov (patch page + 0xf30); 1.0.0's 45fba4; 1.8.0's 894a4
+
+# The picture's size: 1.8.0 sizes its render targets and the window crop from the display object's requested size at
+# +0x10 (version.c display_store), not from the output set's, so a taller or wider output alone keeps a 16:9 picture
+# that the present stretches. Its only writers take the output's shape (patches.c host_display_size/host_display_set):
+# the store in main+0x372240 (which saves x30), and both calls of the leaf setter main+0xde6060, whose own store cannot
+# take a bl (its ret would return into the hook). On with the aspect set, for any output that is not 16:9.
+set display MKW_DISPLAY_PATCH 0
+site display main 43dce4 f900092c 94cf8c8b   # str x12, [x9, #0x10] -> bl host_display_size (patch page + 0xf10); 1.8.0's 3723b4
+site display main 43e170 94291e6c 94cf8b64   # bl main+0xde6060 -> bl host_display_set (patch page + 0xf00); 1.8.0's 372840
+site display main e85618 94000142 94a66e3a   # same; 1.8.0's de5b58
+
+# Shadow map: main+0xb72c0 is 1.0.0's main+0x233358, the RenderBuffer creation (the only function using the string
+# "shadow_map_depth"; width and height at [x0+0x68] and [x0+0x88]); its caller main+0xb6e40 is 1.0.0's main+0x22d45c.
+set shadow MKW_SHADOW_PATCH 0
+site shadow main ffdd0 940000cc 94dc847c   # bl main+0xb72c0 -> host_shadow_rb (patch page + 0xfc0); 1.0.0's 22d5a0; 1.8.0's b6f90
+# The render-buffer allocator's setup main+0xeb1870 ("agl::utl::DynamicTextureAllocator(DL)", 1.0.0's main+0x8eb6b0),
+# called once, from main+0xd65530 (1.0.0's main+0x8e91b0); the pool table's size and slots as in 1.0.0.
+site shadow main d4d910 94062adc 94ab4da0   # bl main+0xeb1870 -> host_shadow_pool (patch page + 0xf90); 1.0.0's 8e93a0; 1.8.0's d65720
+site shadow main ed85ac 52800101 52800201   # mov w1, #8 -> #16: the pool table's bytes; 1.0.0's 8eb7e8; 1.8.0's eb199c
+site shadow main ed85c0 52800029 52800049   # mov w9, #1 -> #2: its slots; 1.0.0's 8eb7fc; 1.8.0's eb19b0
+
+# Seed: 1.0.0's sites are the GetSystemTick calls followed within ~40 instructions by the movk #0x6c07 of the
+# generator's 0x6c078965; here that rule gives 19 sites, each paired with its 1.0.0 function by strings, size and
+# callees (the two sead::Random constructors are byte-identical). Without a twin here: 1.0.0's main+0x99a934 and
+# main+0x99b5a4 (sites 99a9a8, 99b918: no function of 1.8.0 has the constant and a GetSystemTick call besides these)
+# and the third call of 1.0.0's main+0x2cc030 (site 2ce14c; its twin main+0x1d6850 makes two). The 19th, main+0x915cbc
+# (twin of 1.0.0's main+0x75d520, which 1.0.0 leaves alone), is left alone too.
+set seed MKW_SEED_PATCH 0
+site seed main 9b5e0 94ad1338 94de1674   # bl nn::os::GetSystemTick -> host_seed_tick (patch page + 0xfb0); 1.0.0's f0ca0; 1.8.0's 99280
+site seed main 1e36f8 94a7f2f2 94d8f62e   # same; 1.0.0's 2c2d68; 1.8.0's 1d2a24
+site seed main 1dbbbc 94a811c1 94d914fd   # same; 1.0.0's 2c9068; 1.8.0's 1d4244
+site seed main 1e049c 94a7ff89 94d902c5   # same; 1.0.0's 2ce03c; 1.8.0's 1d8844
+site seed main 1e0534 94a7ff63 94d9029f   # same; 1.0.0's 2cc030 makes three calls too
+site seed main 1e05b0 94a7ff44 94d90280   # same; 1.0.0's 2cc030 makes three calls too
+site seed main 64cfbc 94964cc1 94c74ffd   # same; 1.0.0's 4bf8b4; 1.8.0's 667788
+site seed main 5aa724 9498d6e7 94c9da23   # same; 1.0.0's aa5690; 1.8.0's 6a5214
+site seed main 5aee1c 9498c529 94c9c865   # same; 1.0.0's 266238; 1.8.0's 6ab21c
+site seed main 82f2a4 948ec407 94bfc743   # same; 1.0.0's aa76f4; 1.8.0's 79e0c4
+site seed main 9291d4 948adc3b 94bbdf77   # same; 1.0.0's b15488; 1.8.0's 902a24
+site seed main 9ce964 94884657 94b94993   # same; 1.0.0's 974ae0; 1.8.0's 9bb214
+site seed main 97edd0 9489853c 94ba8878   # same; 1.0.0's abdbf0; 1.8.0's 9d0250
+site seed main 983a7c 94897211 94ba754d   # same; 1.0.0's 640104; 1.8.0's 9f9aac
+site seed main ab0058 9484c09a 94b5c3d6   # same; 1.0.0's 932c74; 1.8.0's a64488
+site seed main c1106c 947f3c95 94b03fd1   # same; 1.0.0's ab7900; 1.8.0's ba83fc
+site seed main cf4b04 947badef 94acb12b   # same; sead::Random constructor, 1.0.0's 922084; 1.8.0's be9b74
+site seed main d83320 947973e8 94aa7724   # same; 1.0.0's c006e0; 1.8.0's e4c8e0
+site seed main 16e23ec 9453f7b5 9484faf1   # same; the other sead::Random constructor, 1.0.0's 15585a4; 1.8.0's 16a0eec
+site seed main 81ad40 948f1560 94c0189c   # same; new in 1.9.0, a sead::Random seeded inline in main+0x81a690
+
+# Game logic at any rate (MKW_LOGIC_HZ), as 1.0.0's logichz set (patches-mkw.txt): the step record writers are
+# main+0x8d3f0 (1.0.0: main+0x45e7ec) and the event virtual main+0x8de90 (1.0.0: main+0x159fe4), the interval's
+# copies to [sys+0x50c] main+0x8d388 and main+0x2977b94 (1.0.0: main+0x45e790, main+0x261bb80), same code.
+set logichz MKW_LOGIC_HZ_PATCH 0
+site logichz main 7f678 b9000109 94de85da   # str w9, [x8] (1/60) -> bl host_logic_step (patch page + 0xde0); 1.8.0's 8d418
+site logichz main 7f684 b9000509 d503201f   # str w9, [x8, #4] (1.0) -> nop; 1.8.0's 8d424
+site logichz main 7f5e8 b9050e68 94de85fa   # str w8, [x19, #0x50c] (present interval) -> bl host_logic_copy (patch page + 0xdd0); 1.8.0's 8d388
+site logichz main 29a9574 b9050e68 9439de17   # the same copy in the delegate's own body (main+0x2977b50); 1.8.0's 2977b94
+site logichz main 801c4 b9000109 94de8307   # str w9, [x8] (1/60) -> bl host_logic_step (patch page + 0xde0); 1.8.0's 8df64
+site logichz main 801d0 b9000509 d503201f   # str w9, [x8, #4] (1.0) -> nop; 1.8.0's 8df70
+site logichz main 802fc b9000109 94de82b9   # str w9, [x8] (1/60) -> bl host_logic_step (patch page + 0xde0); 1.8.0's 8e09c
+site logichz main 80308 b9000509 d503201f   # str w9, [x8, #4] (1.0) -> nop; 1.8.0's 8e0a8
+site logichz main 8043c b9000109 94de8269   # str w9, [x8] (1/60) -> bl host_logic_step (patch page + 0xde0); 1.8.0's 8e1dc
+site logichz main 80448 b9000509 d503201f   # str w9, [x8, #4] (1.0) -> nop; 1.8.0's 8e1e8
+
+# The pose bake budgets 48 KiB of workgroup memory (#1059, 1.8.0's sites 7c2a04, 162e7c, 162f20): the same three
+# `fmov s1, w8/w9` of 49152.0 after `ldrh [x19, #0x18]`, the only ones in this main (03/12/2026).
+set motionbatch MKW_MOTION_BATCH_PATCH 0
+site motionbatch main 275314 1e270101 94d6ae7f   # fmov s1,w8 -> bl host_motion_budget (patch page + 0xd10); 1.8.0's 7c2a04
+site motionbatch main 14377c 1e270101 94db7565   # batch count; 1.8.0's 162e7c
+site motionbatch main 143820 1e270121 94db753c   # poses per dispatch; 1.8.0's 162f20

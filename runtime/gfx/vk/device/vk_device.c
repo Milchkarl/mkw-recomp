@@ -28,6 +28,15 @@ static PlatMutex g_lock = PLAT_MUTEX_INIT;
 static VKAPI_ATTR VkResult VKAPI_CALL timed_alloc(VkDevice d, const VkMemoryAllocateInfo *info,
                                                   const VkAllocationCallbacks *cb, VkDeviceMemory *mem) {
     static int64_t n_slow, ns_all, bytes_all;
+    // With VK_EXT_memory_priority on, VMA chains the priority its create info holds to every dedicated allocation and
+    // every block of a pool, and one that asks for none holds 0.0: the first memory the driver would move out of VRAM.
+    // Back to Vulkan's default 0.5, which every block had before (vk_mem_prio.c: never 0.0). The chain is VMA's own,
+    // built on its stack for this call, so writing through the const is safe.
+    if (g_vk.has_memory_priority)
+        for (const VkBaseInStructure *p = info->pNext; p; p = p->pNext)
+            if (p->sType == VK_STRUCTURE_TYPE_MEMORY_PRIORITY_ALLOCATE_INFO_EXT &&
+                ((const VkMemoryPriorityAllocateInfoEXT *)p)->priority <= 0.0f)
+                ((VkMemoryPriorityAllocateInfoEXT *)(uintptr_t)p)->priority = 0.5f;
     uint64_t t0 = plat_now_ns();
     VkResult r = vkAllocateMemory(d, info, cb, mem);
     int64_t dt = (int64_t)(plat_now_ns() - t0);
@@ -210,6 +219,8 @@ void vk_gpu_report(VkInstance inst, VkGpuReport *r) {
         vkGetPhysicalDeviceProperties(pd[i], &p);
         snprintf(g->name, sizeof g->name, "%s", p.deviceName);
         g->api = p.apiVersion, g->type = p.deviceType;
+        g->vendor = p.vendorID, g->device = p.deviceID;
+        memcpy(g->cache_uuid, p.pipelineCacheUUID, VK_UUID_SIZE);
         if (p.apiVersion >= VK_API_VERSION_1_2) {   // the driver's name and version (Mesa's release, NVIDIA's)
             VkPhysicalDeviceDriverProperties dp = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
             VkPhysicalDeviceProperties2 p2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &dp};
@@ -343,6 +354,8 @@ typedef struct {
     VkPhysicalDeviceComputeShaderDerivativesFeaturesKHR compute_derivatives;
     VkPhysicalDeviceComputeOccupancyPriorityFeaturesNV occ;
     VkPhysicalDevicePresentWaitFeaturesKHR pwait;
+    VkPhysicalDeviceMemoryPriorityFeaturesEXT prio;
+    VkPhysicalDevicePageableDeviceLocalMemoryFeaturesEXT pageable;
 } FeatureChain;
 
 static int create_device(void) {
@@ -456,6 +469,19 @@ static int create_device(void) {
         rt_log("vk: no VK_EXT_external_memory_host: a pool whose shadow does not fit cannot be imported");
     }
     if (has_ext(ep, ne, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME)) { g_vk.has_memory_budget = 1; ext[n_ext++] = VK_EXT_MEMORY_BUDGET_EXTENSION_NAME; }
+    // Memory priorities (vk_mem_prio.c), unless MKW_VK_MEM_PRIORITY=0: which blocks stay in VRAM when it is full, and
+    // with pageable memory (which needs the first) a block's priority can change later.
+    const char *mp = cfg_get("MKW_VK_MEM_PRIORITY");
+    if (!(mp && !strcmp(mp, "0")) && has_ext(ep, ne, VK_EXT_MEMORY_PRIORITY_EXTENSION_NAME)) {
+        g_vk.has_memory_priority = 1;
+        ext[n_ext++] = VK_EXT_MEMORY_PRIORITY_EXTENSION_NAME;
+        CHAIN(prio, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PRIORITY_FEATURES_EXT);
+        if (has_ext(ep, ne, VK_EXT_PAGEABLE_DEVICE_LOCAL_MEMORY_EXTENSION_NAME)) {
+            g_vk.has_pageable = 1;
+            ext[n_ext++] = VK_EXT_PAGEABLE_DEVICE_LOCAL_MEMORY_EXTENSION_NAME;
+            CHAIN(pageable, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PAGEABLE_DEVICE_LOCAL_MEMORY_FEATURES_EXT);
+        }
+    }
     if (g_vk.has_colorspace && has_ext(ep, ne, VK_EXT_HDR_METADATA_EXTENSION_NAME)) {
         g_vk.has_hdr_metadata = 1;
         ext[n_ext++] = VK_EXT_HDR_METADATA_EXTENSION_NAME;
@@ -556,6 +582,8 @@ static int create_device(void) {
                : "converted in the vertex and mesh shaders, z = (z + w) / 2 (no VK_EXT_depth_clip_control, or "
                  "MKW_DEPTH_CLIP_CONTROL=0)");
     if (g_vk.has_present_id && !c->presentid.presentId) g_vk.has_present_id = 0;
+    if (g_vk.has_memory_priority && !c->prio.memoryPriority) g_vk.has_memory_priority = 0;
+    if (g_vk.has_pageable && (!g_vk.has_memory_priority || !c->pageable.pageableDeviceLocalMemory)) g_vk.has_pageable = 0;
     if (g_vk.has_occupancy && !c->occ.computeOccupancyPriority) g_vk.has_occupancy = 0;
     if (g_vk.has_present_wait && (!c->pwait.presentWait || !g_vk.has_present_id)) g_vk.has_present_wait = 0;
     g_vk.has_buffer_device_address = c->f12.bufferDeviceAddress;
@@ -636,6 +664,12 @@ static int create_device(void) {
     VkResult r = vkCreateDevice(g_vk.phys, &di, NULL, &g_vk.device);
     free(c);
     if (r != VK_SUCCESS) { rt_log("vk: vkCreateDevice failed (%d)", (int)r); return 0; }
+    if (g_vk.has_pageable)
+        g_vk.set_memory_priority =
+            (PFN_vkSetDeviceMemoryPriorityEXT)vkGetDeviceProcAddr(g_vk.device, "vkSetDeviceMemoryPriorityEXT");
+    if (!g_vk.set_memory_priority) g_vk.has_pageable = 0;
+    rt_log("vk: memory priority %s, pageable %s (MKW_VK_MEM_PRIORITY%s%s)", g_vk.has_memory_priority ? "on" : "off",
+           g_vk.has_pageable ? "on" : "off", mp && *mp ? "=" : "", mp && *mp ? mp : "");
     vk_lat_device(g_vk.device, g_vk.has_present_wait);   // MKW_LATENCY's waiter (vk_latency.c)
     vkGetDeviceQueue(g_vk.device, g_vk.gfx_family, 0, &g_vk.gfx_queue);
     g_vk.fg_queue = g_vk.gfx_queue;
@@ -661,7 +695,8 @@ static int create_device(void) {
     VmaAllocatorCreateInfo ai = {.physicalDevice = g_vk.phys, .device = g_vk.device, .instance = g_vk.instance,
                                  .vulkanApiVersion = VK_API_VERSION_1_3,
                                  .flags = (g_vk.has_buffer_device_address ? VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT : 0) |
-                                          (g_vk.has_memory_budget ? VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT : 0),
+                                          (g_vk.has_memory_budget ? VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT : 0) |
+                                          (g_vk.has_memory_priority ? VMA_ALLOCATOR_CREATE_EXT_MEMORY_PRIORITY_BIT : 0),
                                  .pDeviceMemoryCallbacks = vk_headroom_callbacks()};
     static const VmaVulkanFunctions vf = {.vkAllocateMemory = timed_alloc};   // the rest from VMA's static imports
     ai.pVulkanFunctions = &vf;
@@ -781,7 +816,7 @@ int vk_init(void) {
     if (!g_ready) {
         memset(&g_vk, 0, sizeof g_vk);
         if (create_instance() && pick_device() && create_device())
-            g_ready = 1, vk_crumbs_init(), vk_headroom_start(), vk_tex_pool_start(), vk_tmp_device_init(),
+            g_ready = 1, vk_crumbs_init(), vk_headroom_start(), vk_tex_pool_start(), vk_mem_prio_start(), vk_tmp_device_init(),
             vk_rfx_init(g_vk.low_latency2_spec), vk_pstate_init(g_vk.phys);
         else destroy_all();
     }

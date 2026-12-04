@@ -1545,3 +1545,48 @@ Ver180/Ver180/PhotoMode_Filter_05	Фільтр: 5
 Ver180/Ver180/PhotoMode_Filter_06	Фільтр: 6
 Ver180/Ver180/PhotoMode_Filter_07	Фільтр: 7
 Ver180/Ver180/PhotoMode_Filter_08	Фільтр: 8
+# New in 1.9.0 (labels 1.8.0 does not have)
+Ver190/Ver190/Name_Race_AirshipFortress_B_00	Корабельна фортеця 2
+Ver190/Ver190/Name_Race_ShyGuyBazaar_B_00	Маскарад Сором’язка 2
+Ver190/Ver190/Name_Race_FirstCircuit_D_00	Траса Mario Bros. 2
+Ver190/Ver190/Name_Race_LagoonCity_B_00	Водні провулки 2
+Ver190/Ver190/Name_Race_DKPass_B_00	Перевал ДК 2
+Ver190/Ver190/Name_Race_DesertHills_B_00	Піщаний шлях 2
+Ver190/Ver190/Name_Race_WarioStadium_G_00	Стадіон Варіо 2
+Ver190/Ver190/Name_Race_KoopaTroopaBeach_B_00	Купа-трупа-пляж 2
+Ver190/Ver190/Adjust_Name_Race_AirshipFortress_B_00	Корабельна фортеця 2
+Ver190/Ver190/Adjust_Name_Race_ShyGuyBazaar_B_00	Маскарад Сором’язка 2
+Ver190/Ver190/Adjust_Name_Race_FirstCircuit_D_00	Траса Mario Bros. 2
+Ver190/Ver190/Adjust_Name_Race_LagoonCity_B_00	Водні провулки 2
+Ver190/Ver190/Adjust_Name_Race_DKPass_B_00	Перевал ДК 2
+Ver190/Ver190/Adjust_Name_Race_DesertHills_B_00	Піщаний шлях 2
+Ver190/Ver190/Adjust_Name_Race_WarioStadium_G_00	Стадіон Варіо 2
+Ver190/Ver190/Adjust_Name_Race_KoopaTroopaBeach_B_00	Купа-трупа-пляж 2
+Ver190/Ver190/ReplayList_GP_01	Кубок банана
+Ver190/Ver190/ReplayList_GP_02	Кубок квітки
+Ver190/Ver190/ReplayList_GP_03	Кубок гриба
+Ver190/Ver190/ReplayList_GP_04	Кубок листка
+Ver190/Ver190/ReplayList_GP_05	Кубок панцира
+Ver190/Ver190/ReplayList_GP_06	Кубок зірки
+Ver190/Ver190/ReplayList_GP_07	Кубок блискавки
+Ver190/Ver190/ReplayList_GP_08	Особливий кубок
+Ver190/Ver190/ReplayList_SV_01	Ралі «Золоте»
+Ver190/Ver190/ReplayList_SV_02	Ралі «Крижане»
+Ver190/Ver190/ReplayList_SV_03	Ралі «Місячне»
+Ver190/Ver190/ReplayList_SV_04	Ралі «Колючник»
+Ver190/Ver190/ReplayList_SV_05	Ралі «Вишня»
+Ver190/Ver190/ReplayList_SV_06	Ралі «Жолудь»
+Ver190/Ver190/ReplayList_SV_07	Ралі «Хмарне»
+Ver190/Ver190/ReplayList_SV_08	Ралі «Серце»
+Ver190/Ver190/ReplayList_SV_09	Ралі «Бур»
+Ver190/Ver190/ReplayList_SV_10	Ралі «Бумеранг»
+Ver190/Ver190/ReplayList_SV_11	Ралі «Пропелер»
+Ver190/Ver190/ReplayList_SV_12	Ралі «Ріпка»
+LayoutMsg/ReplayList_00/T_Text_00	Немає доступних повторів.
+Ver190/Ver190/Name_GP21	{0E 0000 0002 0002 005F}Ралі «Перо»
+Ver190/Ver190/Name_GP22	{0E 0000 0002 0002 005F}Ралі «Кіт удачі»
+Ver190/Ver190/StatePopup_00	Я виконую завдання!
+Ver190/Ver190/ReplayList_Icon_00	Повтори
+Ver190/Ver190/ReplayList_None_00	Немає доступних повторів.
+Ver190/Ver190/ReplayList_SV_13	Ралі «Перо»
+Ver190/Ver190/ReplayList_SV_14	Ралі «Кіт удачі»

@@ -25,3 +25,7 @@ void setup_start(const char *exe_dir, const char *game_dir, const char *source, 
 void setup_cancel(void);
 SetupState setup_state(void);                // a copy, any time
 int setup_step_index(const char *name);      // a step's name in prepare.py's events: its index, -1 when unknown
+// The last setup's warm step was for another GPU or driver than the game would use now (vk_gpu_cache_key against the
+// "gpu" of its key in setup-state.json): its caches are dropped at the next start, which then compiles every pipeline
+// before its window opens. A record without one (a setup older than this check, or no key) is not taken as changed.
+int setup_gpu_changed(const char *game_dir);

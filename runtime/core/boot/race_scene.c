@@ -14,10 +14,15 @@
 
 #define SLOT_ENTER 10
 
-static volatile int in_race, armed, free_armed, time_trial;
+static volatile int in_race, on_course, armed, free_armed, time_trial;
 static uint64_t orig[RT_RACE_EVENTS];   // each patched class's own start method
 
 int race_scene_on(void) { return __atomic_load_n(&in_race, __ATOMIC_RELAXED); }
+
+// The course is on screen: a race and, after its finish (ChatUIReady), the standings over the course with its HUD,
+// until the next node that arms or leaves (patches.c: the racers' map icons keep following the moved minimap there,
+// #1093). Free roam counts too.
+int race_scene_course(void) { return __atomic_load_n(&on_course, __ATOMIC_RELAXED); }
 
 // Time trial, from its menu (MenuTimeAttackMain) until the title menu, VS or the return to the title: MKW_LOGIC_HZ goes
 // back to 60 there (game.c), as the ghosts keep one input per 1/60 s frame. Not ended by CleanupTimeAttack, which may
@@ -40,6 +45,8 @@ static void node_start(Cpu *c, int k) {
     // ChatUIReady starts at a race's finish (the standings over the course, vf1) and when free roam begins, right
     // after ReadyFreeRun (fl124a/b/f): free roam is driving, so it counts as a race
     else if (role == RT_RACE_CHAT) in_race = free_armed, free_armed = armed = 0;
+    if (in_race) on_course = 1;
+    else if (role == RT_RACE_ARM || role == RT_RACE_LEAVE || role == RT_RACE_FREE_ARM) on_course = 0;
     if (in_race != was) rt_log("race: %s at the start of %s", in_race ? "in a race" : "out of the race", e->name);
     rt_call(c, orig[k], 8, c->x[0], c->x[1], c->x[2], c->x[3], c->x[4], c->x[5], c->x[6], c->x[7]);
 }

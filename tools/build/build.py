@@ -83,7 +83,7 @@ def check_gen(gen: Path, exefs: Path) -> None:
     layout = gen / "layout.json"
     if not layout.is_file():
         sys.exit(f"{gen} has no layout.json: run `make generated EXEFS={exefs}` first"
-                 + (f" (1.8.0 writes {versions.gen_dir_for(v)})" if v.number != 100 else ""))
+                 + (f" ({v.name} writes {versions.gen_dir_for(v)})" if v.number != 100 else ""))
     gen_mods, exefs_mods = set(gen_modules(gen)), set(versions.modules(exefs))
     if gen_mods != exefs_mods:
         want = versions.gen_dir_for(v)
@@ -141,7 +141,7 @@ LINUX = Target(
 WINDOWS = Target(
     str(WIN / "llvm-mingw/bin/x86_64-w64-mingw32-clang"), str(WIN / "llvm-mingw/bin/x86_64-w64-mingw32-clang++"),
     str(WIN / "llvm-mingw/bin/llvm-ar"), ROOT / "build/mkw.exe",
-    [f"-I{WIN / 'deps/include'}"],
+    ["-isystem", str(WIN / "deps/include")],
     # 16 MiB main-thread stack, as mkw; the map as on Linux.
     [f"-L{WIN / 'deps/lib'}", "-fuse-ld=lld", "-Wl,--stack,16777216", "-Wl,--Map=$builddir/mkw.map"],
     ["-lpsapi", "-lbcrypt", "-ladvapi32", "-lws2_32", "-liphlpapi", "-luser32", "-lole32", "-luuid", "-lshell32", "-lgdi32", "-ldwmapi", "-lruntimeobject", "-lwinmm", "-lvulkan-1", "-lSDL3", "-lopus",
@@ -332,7 +332,11 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     release ships and the CI builds, without the game's generated C. ld_libs: libraries the link names after the
     objects (the PE linker resolves in order: clang's profile runtime of --pgo gen on Windows)."""
     libs = " ".join([*(ld_libs or []), *target.link_libs])
-    inc = " ".join(f"-I{d}" for d in sorted({RUNTIME} | {p.parent for p in RUNTIME.rglob("*.h")}))
+    ffx_api = RUNTIME / "third_party/ffx_sdk"
+    inc = " ".join(
+        f"-isystem {d}" if d.is_relative_to(ffx_api) else f"-I{d}"
+        for d in sorted({RUNTIME} | {p.parent for p in RUNTIME.rglob("*.h")})
+    )
     # the FidelityFX SDK's FSR 3 upscaler built into the Linux runtime (runtime/gfx/vk/exec/vk_ffxsdk_*.cpp)
     ffx = ROOT / "third_party/FidelityFX"
     inc += "".join(f" -I{ffx / d}" for d in ("sdk/include", "sdk/src/shared", "sdk/src/backends/shared", "spirv"))
@@ -354,7 +358,7 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     lines = [
         f"builddir = {out}",
         f"genflags = {' '.join(GEN_FLAGS + pic + (sys_flags or []))} -I{RUNTIME / 'cpu'}",
-        f"rtflags = {' '.join(RT_FLAGS + target.rt_flags + rt_extra)} {gid} {inc} {gen_inc} -I{out / 'rt'} -I{target.vma}",
+        f"rtflags = {' '.join(RT_FLAGS + target.rt_flags + rt_extra)} {gid} {inc} {gen_inc} -I{out / 'rt'} -isystem {target.vma}",
         f"tabflags = {' '.join(GEN_FLAGS + pic + (sys_flags or []))} {gid} {inc} {gen_inc}",
         f"ldflags = {' '.join(link_flags)}",
         (
@@ -366,7 +370,7 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
             "\n  deps = gcc\n  description = rt $in"
         ),
         (
-            f"rule rtcxx\n  command = {target.cxx} -std=c++17 $rtflags -MD -MF $out.d -c $in -o $out\n  depfile = $out.d"
+            f"rule rtcxx\n  command = {target.cxx} -std=c++17 $rtflags $cxxflags -MD -MF $out.d -c $in -o $out\n  depfile = $out.d"
             "\n  deps = gcc\n  description = rt $in"
         ),
         (
@@ -411,6 +415,9 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
         obj = out / "rt" / rel.with_suffix(".o")
         rt_objs.append(str(obj))
         lines.append(f"build {obj}: {'rtcxx' if src.suffix == '.cpp' else 'rtcc'} {src}")
+        if rel == Path("third_party/bc7enc/bc7enc.cpp"):
+            # The vendored encoder retains helpers for modes this implementation does not use.
+            lines.append("  cxxflags = -Wno-unused-function")
     if target.windres:  # windres writes no depfile: the manifest and the icon it embeds are listed by hand
         rc = RUNTIME / "platform/mkw.rc"
         ico = out / "rt/platform/mkw.ico"  # drawn by tools/build/icon.py, never committed
@@ -501,6 +508,10 @@ def main() -> None:
         help="runtime with frame pointers: perf call graphs (-g) of where threads block, e.g. -e cs",
     )
     ap.add_argument("--pgo", help="gen: game code instrumented for a profile; FILE.profdata: compiled with it (-O2)")
+    ap.add_argument(
+        "--werror", action="store_true",
+        help="runtime warnings fail the build (the CI: #1102 found 921 on Windows that nobody had seen)",
+    )  # fmt: skip
     args = ap.parse_args()
     GEN_BASE_FLAGS[0] = GEN_FLAGS[0] = f"-O{args.gen_opt}"
     if args.gen is None and not args.runtime_only:
@@ -565,6 +576,7 @@ def main() -> None:
         dist.mkdir(parents=True, exist_ok=True)
         (dist / "mkwgame.id").write_text(game_id())
     fp = ["-fno-omit-frame-pointer", "-mno-omit-leaf-frame-pointer"] if args.frame_pointers else []
+    fp += ["-Werror"] if args.werror else []
     ninja = (
         # the lifted code and its library take the sysroot only for another CPU: an x86-64 release's stay as they were
         ninja_file(

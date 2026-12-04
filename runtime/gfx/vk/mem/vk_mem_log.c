@@ -308,6 +308,11 @@ static void mirror_mode(int discrete) {
     const char *g = cfg_get("MKW_MIRROR_GAP");
     mirror_gap = g && *g ? atoi(g) : 2;
     if (mirror_gap < 0) mirror_gap = 0;
+    presnap_period_mode = rt_knob("PRESNAP_PERIOD", "1");
+    if (presnap_period_mode != 1)
+        rt_log("mem: mirror pre-snap: the pools synced in the submission before%s (MKW_PRESNAP_PERIOD)",
+               presnap_period_mode == 2 ? " in the A blocks, each pool's own sync period in the B blocks" :
+               presnap_period_mode == 3 ? " in the B blocks, each pool's own sync period in the A blocks" : "");
     mirror_cpu_gen = rt_knob("MIRROR_CPU_GEN", "1");
     shadow_cpu_gen = rt_knob("SHADOW_CPU_GEN", "1");
     // Submissions a region stays unwritten before it is frozen. 60 rather than 300: in a fight 100 of the 257 MiB
@@ -315,6 +320,34 @@ static void mirror_mode(int discrete) {
     const char *fi = cfg_get("MKW_FREEZE_IDLE");
     freeze_idle = fi && *fi ? atoi(fi) : 60;
     if (freeze_idle < 0) freeze_idle = 0;
+    // Volatile write-watch regions (vk_mem_gen.c): on by default on Windows, where they were measured; elsewhere the
+    // write watch is userfaultfd's, with costs of its own, and MKW_WW_VOLATILE=1 turns them on.
+#ifdef _WIN32
+    const char *vol_def = "1";
+#else
+    const char *vol_def = "0";
+#endif
+    ww_vol_mode = rt_knob("WW_VOLATILE", vol_def);
+    const char *vr = cfg_get("MKW_WW_VOLATILE_RUN"), *vt = cfg_get("MKW_WW_VOLATILE_RESET");
+    ww_vol_run = vr && *vr ? atoi(vr) : 4;
+    if (ww_vol_run < 1 || ww_vol_run > 255) {
+        rt_log("mem: MKW_WW_VOLATILE_RUN=%s is not 1-255: 4", vr);
+        ww_vol_run = 4;
+    }
+    ww_vol_reset = vt && *vt ? atoi(vt) : 30;
+    if (ww_vol_reset < 1) {
+        rt_log("mem: MKW_WW_VOLATILE_RESET=%s is not 1 or more: 30", vt);
+        ww_vol_reset = 30;
+    }
+    if (ww_vol_mode != (*vol_def == '1') || ww_vol_run != 4 || ww_vol_reset != 30) {   // the defaults write nothing
+        if (ww_vol_mode)
+            rt_log("mem: volatile write-watch regions%s: peeked after %d snapshots in a row that found pages, a reset "
+                   "every %d submissions (MKW_WW_VOLATILE)",
+                   ww_vol_mode == 2 ? " in the B blocks" : ww_vol_mode == 3 ? " in the A blocks" : "", ww_vol_run,
+                   ww_vol_reset);
+        else
+            rt_log("mem: volatile write-watch regions off (MKW_WW_VOLATILE)");
+    }
     const char *sh = cfg_get("MKW_SHADOW");
 #ifdef _WIN32
     shadow_on = sh && *sh && strcmp(sh, "0");

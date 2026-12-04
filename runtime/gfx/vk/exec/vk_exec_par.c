@@ -664,8 +664,24 @@ static int chunk_wait(int k, uint32_t gen) {
     return ok;
 }
 
+// Where each chunk thread runs and how many of them take chunks (vk_exec_par_place): written by the replay thread
+// between jobs, read by the threads at their next one.
+static uint64_t place_mask[MAX_THREADS + 1];
+static int place_active;
+static uint32_t place_gen;
+
+void vk_exec_par_place(const uint64_t *masks, int n, int active) {
+    for (int t = 1; t <= MAX_THREADS; t++) __atomic_store_n(&place_mask[t], t <= n ? masks[t] : 0, __ATOMIC_RELAXED);
+    __atomic_store_n(&place_active, active, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&place_gen, 1, __ATOMIC_RELEASE);
+}
+
+int vk_exec_par_threads(void) { return P.subs ? P.threads : 0; }
+
 // A thread late from the previous job takes nothing of the next one: its generation no longer matches.
 static void take_chunks(int t, uint32_t gen) {
+    int active = __atomic_load_n(&place_active, __ATOMIC_RELAXED);
+    if (t && active && t > active) return;   // MKW_REPLAY_L3: more threads than it has cores for
     for (;;) {
         uint64_t v = __atomic_fetch_add(&P.next, 1, __ATOMIC_ACQ_REL);
         int k = (int)(uint32_t)v;
@@ -683,12 +699,18 @@ static void take_chunks(int t, uint32_t gen) {
 
 static void worker_main(void *arg) {
     int t = (int)(intptr_t)arg;
-    uint32_t seen = 0;
+    uint32_t seen = 0, placed = 0;
     for (;;) {
         plat_mutex_lock(&P.lock);
         while (P.gen == seen) plat_cond_wait(&P.work, &P.lock);
         seen = P.gen;
         plat_mutex_unlock(&P.lock);
+        uint32_t pg = __atomic_load_n(&place_gen, __ATOMIC_ACQUIRE);
+        if (pg != placed) {
+            uint64_t m = __atomic_load_n(&place_mask[t], __ATOMIC_RELAXED);
+            if (m) plat_thread_affinity(NULL, m);
+            placed = pg;
+        }
         take_chunks(t, seen);
     }
 }

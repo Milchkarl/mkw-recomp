@@ -79,8 +79,12 @@ def ini_inherited(binary: Path, env: dict[str, str]) -> dict[str, str]:
 def common_env(env: dict[str, str], run: Run) -> None:
     # A run measures the game's own frames: frame generation is real GPU work and waits between them (ini_inherited).
     default(env, "MKW_FRAMEGEN", "off")
-    # The 720 lines of the 660M: romfs overlay (tools/romfs/resolution.py) and the game output (patches.c).
-    default(env, "MKW_ROMFS_PATCHES", "build/romfs-res", if_empty=False)
+    # The 720 lines of the 660M: romfs overlay (tools/romfs/resolution.py) and the game output (patches.c). The overlay
+    # is of build/'s game copy: another binary (MKW_RUN_BIN, a setup folder of another version) writes its own from
+    # MKW_RESOLUTION (romfs_res.c); 03/12/2026, g190b: 1.9.0 stopped on build/romfs-res's Product_100 archive.
+    other = env.get("MKW_RUN_BIN") or env.get("LIVE_BIN")
+    own = not other or Path(other).resolve() == (ROOT / "build/mkw").resolve()
+    default(env, "MKW_ROMFS_PATCHES", "build/romfs-res" if own else "0", if_empty=False)
     default(env, "MKW_RESOLUTION", "720")
     default(env, "MKW_SPARSE_MIB", "768")
     # 4096 MiB: with 3072 both heaps fill and the race's 1280x720 targets are not created (sp-v0, 01/11/2026).
@@ -163,6 +167,19 @@ def refusals(run: Run, binary: Path, env: dict[str, str], measure: bool = False)
             out.append(f"runtime/ is newer than build/mkw ({newer[0].relative_to(ROOT)}): build first")
     if subprocess.run(["pgrep", "-x", "mkw"], capture_output=True).returncode == 0:
         out.append("a build/mkw is already running (one run at a time)")
+    # 03/12/2026, g190d: the job runner refused (another job ran) and its one log line read as a crash at frame 0.
+    if shutil.which("job-runner") and not env.get("JOB_PARALLEL"):
+        units = subprocess.run(["systemctl", "--user", "list-units", "job-*", "--state=active", "--no-legend",
+                                "--plain"], capture_output=True, text=True).stdout.split()
+        if busy := [u for u in units if u.startswith("job-") and u.endswith((".scope", ".service"))]:
+            out.append(f"another job is running ({', '.join(busy)}): wait for it, or JOB_PARALLEL=1 for a run that "
+                       "measures nothing beside it")
+    # 03/12/2026: g190a, a setup folder's mkw run outside its AppImage, died at once on libvpx.so.6 and read as a crash.
+    ldd = subprocess.run(["ldd", str(binary)], capture_output=True, text=True,
+                         env={**os.environ, "LD_LIBRARY_PATH": env.get("LD_LIBRARY_PATH", "")})
+    if missing := [ln.split()[0] for ln in ldd.stdout.splitlines() if "not found" in ln]:
+        out.append(f"{binary} lacks {', '.join(missing)}: a setup folder's mkw takes them from its package, "
+                   "LD_LIBRARY_PATH=<mount>/lib with the AppImage's --appimage-mount (as dev/tools/prep_check.py)")
     floor = int(env.get("MIN_AVAIL") or MIN_AVAIL)
     if floor < MIN_AVAIL:
         out.append(f"MIN_AVAIL={floor} refused: the floor is {MIN_AVAIL} MB; wait for memory instead (WAIT_MEM)")

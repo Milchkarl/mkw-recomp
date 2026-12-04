@@ -1653,3 +1653,48 @@ Ver180/Ver180/PhotoMode_Filter_05	फ़िल्टर: 5
 Ver180/Ver180/PhotoMode_Filter_06	फ़िल्टर: 6
 Ver180/Ver180/PhotoMode_Filter_07	फ़िल्टर: 7
 Ver180/Ver180/PhotoMode_Filter_08	फ़िल्टर: 8
+# New in 1.9.0 (labels 1.8.0 does not have)
+Ver190/Ver190/Name_Race_AirshipFortress_B_00	एयरशिप फ़ोर्ट्रेस 2
+Ver190/Ver190/Name_Race_ShyGuyBazaar_B_00	शाई गाई बाज़ार 2
+Ver190/Ver190/Name_Race_FirstCircuit_D_00	मारियो ब्रदर्स सर्किट 2
+Ver190/Ver190/Name_Race_LagoonCity_B_00	सॉल्टी सॉल्टी स्पीडवे 2
+Ver190/Ver190/Name_Race_DKPass_B_00	डीके पास 2
+Ver190/Ver190/Name_Race_DesertHills_B_00	डेज़र्ट हिल्स 2
+Ver190/Ver190/Name_Race_WarioStadium_G_00	वारियो स्टेडियम 2
+Ver190/Ver190/Name_Race_KoopaTroopaBeach_B_00	कूपा ट्रूपा बीच 2
+Ver190/Ver190/Adjust_Name_Race_AirshipFortress_B_00	एयरशिप फ़ोर्ट्रेस 2
+Ver190/Ver190/Adjust_Name_Race_ShyGuyBazaar_B_00	शाई गाई बाज़ार 2
+Ver190/Ver190/Adjust_Name_Race_FirstCircuit_D_00	मारियो ब्रदर्स सर्किट 2
+Ver190/Ver190/Adjust_Name_Race_LagoonCity_B_00	सॉल्टी सॉल्टी स्पीडवे 2
+Ver190/Ver190/Adjust_Name_Race_DKPass_B_00	डीके पास 2
+Ver190/Ver190/Adjust_Name_Race_DesertHills_B_00	डेज़र्ट हिल्स 2
+Ver190/Ver190/Adjust_Name_Race_WarioStadium_G_00	वारियो स्टेडियम 2
+Ver190/Ver190/Adjust_Name_Race_KoopaTroopaBeach_B_00	कूपा ट्रूपा बीच 2
+Ver190/Ver190/ReplayList_GP_01	बनाना कप
+Ver190/Ver190/ReplayList_GP_02	फ़्लावर कप
+Ver190/Ver190/ReplayList_GP_03	मशरूम कप
+Ver190/Ver190/ReplayList_GP_04	लीफ़ कप
+Ver190/Ver190/ReplayList_GP_05	शेल कप
+Ver190/Ver190/ReplayList_GP_06	स्टार कप
+Ver190/Ver190/ReplayList_GP_07	लाइटनिंग कप
+Ver190/Ver190/ReplayList_GP_08	स्पेशल कप
+Ver190/Ver190/ReplayList_SV_01	गोल्डन रैली
+Ver190/Ver190/ReplayList_SV_02	आइस रैली
+Ver190/Ver190/ReplayList_SV_03	मून रैली
+Ver190/Ver190/ReplayList_SV_04	स्पाइनी रैली
+Ver190/Ver190/ReplayList_SV_05	चेरी रैली
+Ver190/Ver190/ReplayList_SV_06	एकॉर्न रैली
+Ver190/Ver190/ReplayList_SV_07	क्लाउड रैली
+Ver190/Ver190/ReplayList_SV_08	हार्ट रैली
+Ver190/Ver190/ReplayList_SV_09	ड्रिल रैली
+Ver190/Ver190/ReplayList_SV_10	बूमरैंग रैली
+Ver190/Ver190/ReplayList_SV_11	प्रोपेलर रैली
+Ver190/Ver190/ReplayList_SV_12	टर्निप रैली
+LayoutMsg/ReplayList_00/T_Text_00	कोई रीप्ले उपलब्ध नहीं है।
+Ver190/Ver190/Name_GP21	{0E 0000 0002 0002 005F}फेदर रैली
+Ver190/Ver190/Name_GP22	{0E 0000 0002 0002 005F}लकी कैट रैली
+Ver190/Ver190/StatePopup_00	मैं एक मिशन पर हूँ!
+Ver190/Ver190/ReplayList_Icon_00	रीप्ले
+Ver190/Ver190/ReplayList_None_00	कोई रीप्ले उपलब्ध नहीं है।
+Ver190/Ver190/ReplayList_SV_13	फेदर रैली
+Ver190/Ver190/ReplayList_SV_14	लकी कैट रैली

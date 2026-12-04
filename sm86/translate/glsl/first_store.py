@@ -9,7 +9,7 @@ makes", dm/gfx/dmsh_build.py first_store).
 
 Here the program gets a specialization constant FIRST_STORE (constant_id FIRST_STORE_ID): 0, the default, runs it as
 it was; 1 makes the guarded stores and returns right after the last one; 2 runs it without them. The runtime
-(vk_exec_ops.c op_dispatch) dispatches one workgroup with 1, a barrier, then the dispatch with 2. Recognised only in
+(vk_exec_ops.c) dispatches one workgroup with 1, a barrier, then the dispatch with 2. Recognised only in
 straight-line code at the top of main (nothing before the last store may branch, loop, store, exit or use atomics), for
 the exact first-invocation tests: `wg.x * LX + lx != 0`, `-lx != wg.x << log2(LX)` (zero only for lx = 0 and wg.x = 0
 below 2^32 / LX workgroups), or `(wg.x * LX + lx) | (wg.y * LY + ly) != 0` with LZ = 1. The reflection's "first_store"
@@ -17,6 +17,7 @@ says which: 1 needs a dispatch of y = z = 1, 2 one of z = 1, as only then the te
 alone. A guarded block may hold several stores, of constants or of registers the preamble set, and in a program that
 can exit they come wrapped in `if (!exited)`, which nothing before them has set: 196b4d80 (64x1, four words reset)
 and bf489067 / e0078427 (64x1, the shifted form) left their lists to chance that way (#986: scenery still popping in 0.1.21).
+For indirect dispatches the shader tests the original grid dimensions in c0 before moving any reset.
 """
 
 import re
@@ -130,8 +131,13 @@ def split(lines: list[str], shape: tuple[int, int, int, int]) -> tuple[list[str]
     out = list(lines)
     for n in stores:
         g = _GUARDED.match(out[n].strip())
-        out[n] = f"        if (!{g.group(1)} && FIRST_STORE != 2u) {{ {g.group(2)} }}"
+        out[n] = f"        if (!{g.group(1)} && !(FIRST_STORE == 2u && split_shape)) {{ {g.group(2)} }}"
     out.insert(stores[-1] + 1, "        if (FIRST_STORE == 1u) return;")
+    # c0 holds the original grid in both passes, including when the game supplies the
+    # dimensions in GPU memory. A zero-sized grid must not even reset the counter.
+    y = "== 1u" if form == 1 else "!= 0u"
+    out[:0] = [f"        bool split_shape = cb0.d[0].y != 0u && cb0.d[0].z {y} && cb0.d[0].w == 1u;",
+               "        if (FIRST_STORE == 1u && !split_shape) return;"]
     return out, form
 
 

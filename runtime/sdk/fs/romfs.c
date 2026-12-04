@@ -385,7 +385,9 @@ static void overlay_init(void) {
         load_seq++;
         overlay_load(lang);
     }
-    const char *res = patches && *patches ? NULL : romfs_resolution_overlay();
+    // "0" is no patches directory, as above: the setting writes its own (the runner's MKW_ROMFS_PATCHES=0 for a setup
+    // folder of another version left it without one, 03/12/2026)
+    const char *res = patches && *patches && strcmp(patches, "0") ? NULL : romfs_resolution_overlay();
     if (res) {
         load_seq++;
         overlay_load(res);

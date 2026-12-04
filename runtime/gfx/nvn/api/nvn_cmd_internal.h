@@ -34,6 +34,10 @@ uint64_t cmd_pin_count(void);   // texture pins kept (MKW_PRIV_LOG)
 // nvn_cmd_copies.c: the recording copies behind command handles. by_command: keyed by command memory (a recording made
 // without control memory), released when the game adds that command memory again; otherwise by control memory.
 uint8_t *cmd_copy_flatten(const uint8_t *p, size_t n);   // the recording [p, p + n) copied into one checked block
+uint8_t *cmd_seg_resize(uint8_t *seg, size_t used, size_t cap, size_t *got);   // a recording buffer (a block)
+void cmd_seg_free(uint8_t *seg);
+int cmd_copy_takes(size_t n);                 // MKW_REC_HANDOVER: a recording of n bytes hands its buffer over
+uint8_t *cmd_copy_take(uint8_t *seg, size_t n);   // the recording in its buffer becomes the copy, checked
 void cmd_copy_add(int by_command, uintptr_t lo, uintptr_t hi, uint8_t *copy);
 void cmd_copies_release(int by_command, uintptr_t lo, uintptr_t hi);
 uint64_t cmd_copy_touch(uint64_t handle, uint64_t now, const char *what);   // marked used by submission now; its bytes

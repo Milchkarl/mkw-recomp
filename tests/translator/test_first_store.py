@@ -39,16 +39,19 @@ PRE_2D = [  # ded3fdf9...'s preamble (8x4)
 def test_one_dimension() -> None:
     out, form = first_store.split(PRE_1D, (32, 1, 1, 0))
     assert form == 1
-    assert out[6] == "        if (!p0 && FIRST_STORE != 2u) { sb60.d[((ur4 - cb0.d[6][0] + 0x0u) >> 2) + 0u] = 0u; }"
-    assert out[7] == "        if (FIRST_STORE == 1u) return;"
-    assert out[8:] == PRE_1D[7:]
+    assert "cb0.d[0].y != 0u && cb0.d[0].z == 1u && cb0.d[0].w == 1u" in out[0]
+    assert out[1].strip() == "if (FIRST_STORE == 1u && !split_shape) return;"
+    assert "FIRST_STORE == 2u && split_shape" in out[8]
+    assert out[9].strip() == "if (FIRST_STORE == 1u) return;"
+    assert out[10:] == PRE_1D[7:]
 
 
 def test_two_dimensions() -> None:
     out, form = first_store.split(PRE_2D, (8, 4, 1, 0))
     assert form == 2
-    assert out[7] == PRE_2D[7]  # a guarded assignment stays in every variant
-    assert "FIRST_STORE != 2u" in out[8] and out[9] == "        if (FIRST_STORE == 1u) return;"
+    assert "cb0.d[0].z != 0u" in out[0]
+    assert out[9] == PRE_2D[7]  # a guarded assignment stays in every variant
+    assert "FIRST_STORE == 2u && split_shape" in out[10] and out[11].strip() == "if (FIRST_STORE == 1u) return;"
 
 
 def test_other_workgroup_size_is_left_alone() -> None:
@@ -91,8 +94,8 @@ PRE_SHIFTED = [  # bf489067...'s preamble (64x1): -lx != wg.x << 6, a register s
 def test_stores_in_the_exit_wrapper() -> None:
     out, form = first_store.split(PRE_EXITED, (64, 1, 1, 0))
     assert form == 1
-    assert out[6].startswith("        if (!p0 && FIRST_STORE != 2u) { if (!exited) { sb30.d[")
-    assert out[7] == "        if (FIRST_STORE == 1u) return;"
+    assert out[8].startswith("        if (!p0 && !(FIRST_STORE == 2u && split_shape)) { if (!exited) { sb30.d[")
+    assert out[9] == "        if (FIRST_STORE == 1u) return;"
 
 
 def test_after_an_exit_is_left_alone() -> None:
@@ -103,7 +106,30 @@ def test_after_an_exit_is_left_alone() -> None:
 def test_shifted_first_invocation_test() -> None:
     out, form = first_store.split(PRE_SHIFTED, (64, 1, 1, 0))
     assert form == 1
-    assert out[6] == PRE_SHIFTED[6]  # the guarded assignment runs in every variant
-    assert "FIRST_STORE != 2u" in out[7] and "FIRST_STORE != 2u" in out[8]
-    assert out[9] == "        if (FIRST_STORE == 1u) return;"
+    assert out[8] == PRE_SHIFTED[6]  # the guarded assignment runs in every variant
+    assert "FIRST_STORE == 2u && split_shape" in out[9] and "FIRST_STORE == 2u && split_shape" in out[10]
+    assert out[11] == "        if (FIRST_STORE == 1u) return;"
     assert first_store.split(PRE_SHIFTED, (32, 1, 1, 0)) == (PRE_SHIFTED, 0)  # << 6 is not a 32-wide workgroup
+
+
+def test_indirect_scenery_header_resets_before_the_barrier() -> None:
+    # Synthetic counter and indirect dimensions. All four stores must move together, even
+    # when the translator keeps exited lanes alive for a later workgroup barrier.
+    lines = ["        " + text for text in (
+        "ur2 = gl_WorkGroupID.x;",
+        "r3 = gl_LocalInvocationID.x;",
+        "ur2 = uint((((uint64_t(0u) << 32) | uint64_t(ur2)) << min(0x5u, 32u)));",
+        "r4 = (((0u - r3)) + (0u) + (0u));",
+        "p2 = ((r4) != (ur2)) && true;",
+        "if (!p2) { r4 = 1u; }",
+        *(f"if (!p2) {{ if (!exited) {{ sb10.d[{i}] = {v}; }} }}" for i, v in enumerate(("0u", "0u", "r4", "r4"))),
+        "barrier();",
+        "r2 = atomicAdd(sb10.d[0], 1u);",
+    )]
+    out, form = first_store.split(lines, (32, 1, 1, 0))
+    assert form == 1
+    assert sum("FIRST_STORE == 2u && split_shape" in line for line in out) == 4
+    assert out[-3].strip() == "if (FIRST_STORE == 1u) return;"
+    assert out[-2:] == lines[-2:]
+    assert first_store.split(lines, (64, 1, 1, 0)) == (lines, 0)
+    assert first_store.split(lines, (32, 2, 1, 0)) == (lines, 0)

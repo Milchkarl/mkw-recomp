@@ -51,7 +51,9 @@ struct FfxApi {
     char path[1024] = {};
 };
 FfxApi A;   // the upscaler provider, and the standard frame-generation provider
+#ifdef _WIN32
 FfxApi B;   // opt-in MKW_FFX_FG_LIBRARY provider for frame generation only
+#endif
 
 // ", N MiB of VRAM" for a context's log line, from the provider's own count (q: its GPU memory usage query, which
 // writes *u), or "" when it does not answer. #880: on a 4 GB card the upscaler and frame generation filled the VRAM.

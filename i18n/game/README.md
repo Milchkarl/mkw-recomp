@@ -21,3 +21,4 @@ player into `lang/<lang>/`, and choosing the language in Settings > Game shows t
 |---|---|
 | [base/](base/README.md) | One `<lang>.tsv` per language: Catalan, Galician, Basque, Turkish, Vietnamese, Ukrainian, Indonesian, Arabic, Hindi |
 | `1.8.0/` | The texts 1.8.0 changed, per language |
+| [1.9.0/](1.9.0/README.md) | The texts 1.9.0 retagged (the rally names in Catalan, Galician and Basque) |

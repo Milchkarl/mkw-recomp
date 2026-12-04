@@ -35,10 +35,12 @@ typedef enum {
     UI_PERF_LINE_FPS,
     UI_PERF_LINE_FPS_FG,   // the same with frame generation on: game frames / frames shown
     UI_MENU_FPS, UI_MENU_FPS_DESC, UI_MENU_FPS_AUTO,
+    UI_MENU_FPS_LOCKED,   // the Frame rate row greyed out while a plugin locks the hacks (game.c fps_setting)
     UI_MENU_LOGIC_HZ, UI_MENU_LOGIC_HZ_DESC,   // values: 60 Hz..240 Hz
     UI_MENU_FRAMEGEN, UI_MENU_FRAMEGEN_DESC,   // values: UI_MENU_PERF_OFF, UI_MENU_FPS_AUTO, 2x..4x
     UI_MENU_FRAMEGEN_UNEVEN, UI_MENU_VRR, UI_MENU_VRR_DESC,
     UI_MENU_LOW_LATENCY, UI_MENU_LOW_LATENCY_DESC,
+    UI_MENU_POWER_PROFILE, UI_MENU_POWER_PROFILE_DESC,
     UI_MENU_FG_ENGINE, UI_MENU_FG_ENGINE_DESC,   // values: the port's own, DLSS Frame Generation, FSR 3.1
     UI_MENU_REFLEX, UI_MENU_REFLEX_DESC,         // values: off, on, on + boost
     UI_MENU_REFLEX_BOOST,

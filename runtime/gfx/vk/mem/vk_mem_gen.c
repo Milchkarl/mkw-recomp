@@ -45,14 +45,45 @@ static const char *const ww_names[WW_N] = {"changed", "texture snap", "mirror sy
                                            "stamp", "freeze"};
 static uint64_t ww_c[WW_N], ww_dc[WW_N], ww_t[WW_N], ww_b[WW_N];
 
+// Volatile regions, after Ryujinx's RegionHandle (MIT, the idea only: docs/project/research.md), where a region
+// found written at every check stops being re-armed. A 2 MiB region whose reset snapshots found written pages
+// ww_vol_run times in a row is volatile: its snapshots peek (no reset), so neither the TLB flush of the reset (6-12 us a
+// query with 8-22 busy threads, a microbenchmark of 30/11/2026) nor the dirty-bit fault of the game's next write to
+// each page (0.36-1.02 us) is paid. A peek returns every page written since the last reset and stamps them all again:
+// the cost is pages stamped although not written again (the mirror copies them again, a texture over them looks
+// changed). So the first snapshot ww_vol_reset submissions after the region's last reset is a reset, which classifies it
+// again; a peek or a reset that finds nothing, or a texture check over the region, ends it. Every page written stays
+// stamped by the next snapshot at the latest: a peek leaves the bits, and every reset stamps what it returns. A/B in
+// two 24-kart races on Windows (152 paired windows, 02/12/2026): write watch 1.40 -> 0.67 ms a frame, replay -0.69 ms,
+// mirror upload +0.17 MiB a frame, as many textures uploaded again.
+int ww_vol_mode;                           // MKW_WW_VOLATILE (rt_knob; 1 on Windows, else 0): 0 off, 1 on, 2 ab, 3 ba
+int ww_vol_run = 4, ww_vol_reset = 30;     // MKW_WW_VOLATILE_RUN, MKW_WW_VOLATILE_RESET
+static uint8_t reg_drun[RT_ADDRESS_LIMIT >> REG_SHIFT];    // gen_lock: reset snapshots in a row that found pages
+static uint8_t reg_vol[RT_ADDRESS_LIMIT >> REG_SHIFT];     // gen_lock: 1 volatile
+static uint32_t reg_rst[RT_ADDRESS_LIMIT >> REG_SHIFT];    // gen_lock: ww_ep of its last reset snapshot
+static uint32_t reg_vfrom[RT_ADDRESS_LIMIT >> REG_SHIFT];  // gen_lock: ww_ep of its promotion
+static uint32_t reg_hit[RT_ADDRESS_LIMIT >> REG_SHIFT];    // gen_lock: serial of the last snapshot query that found a page
+static uint32_t reg_tex[RT_ADDRESS_LIMIT >> REG_SHIFT];    // ww_ep of the last texture check over it (relaxed atomics)
+static uint32_t ww_serial;
+static int ww_vol_q;                                       // gen_lock: the query being made is a volatile peek
+static uint64_t vol_n, vol_pk_c, vol_pk_t, vol_pk_found, vol_pk_pages, vol_cont, vol_promote, vol_dem_idle, vol_dem_clean,
+    vol_dem_tex, vol_ref_tex;                              // gen_lock; ww_log zeroes all but vol_n
+static uint64_t vol_tot_pk, vol_tot_cont, vol_tot_promote; // gen_lock: since the start (vk_mem_ww_volatile_stats)
+
 static uint64_t ww_query(uint64_t addr, uint64_t size) {
     uint64_t t0 = qpc();
     uint64_t n = (ww_peek ? mem_written_peek : mem_written_pages)(addr, size, gen_pages, sizeof gen_pages / sizeof *gen_pages);
     uint64_t dt = qpc() - t0;
     ww_ticks += dt, ww_calls++, ww_bytes += size;
-    if (n && n != UINT64_MAX) ww_dirty_calls++, ww_dirty_ticks += dt, ww_pages += n;
     int w = ww_who >= 0 && ww_who < WW_N ? ww_who : WW_STAMP;
-    ww_c[w]++, ww_t[w] += dt, ww_b[w] += size, ww_dc[w] += n && n != UINT64_MAX;
+    ww_c[w]++, ww_t[w] += dt, ww_b[w] += size;
+    int found = n && n != UINT64_MAX;
+    if (ww_vol_q) {   // apart: "found" stays the resets that found pages, which flush
+        vol_pk_c++, vol_pk_t += dt, vol_tot_pk++;
+        if (found) vol_pk_found++, vol_pk_pages += n;
+        return n;
+    }
+    if (found) ww_dirty_calls++, ww_dirty_ticks += dt, ww_pages += n, ww_dc[w]++;
     return n;
 }
 
@@ -191,11 +222,43 @@ uint32_t snap_at[SNAP_REGIONS];      // epoch of the region's last snapshot; 0 n
 uint8_t snap_untracked[SNAP_REGIONS];
 static uint64_t n_snap_checks, n_snap_calls, n_snap_untracked;
 
+// gen_lock exclusive: a texture check over region j came at ww_ep since or later (reg_tex 0: none ever, not one at 0).
+static int vol_tex_since(uint64_t j, uint32_t since) {
+    uint32_t t = __atomic_load_n(&reg_tex[j], __ATOMIC_RELAXED);
+    return t && (int32_t)(t - since) >= 0;
+}
+
+// gen_lock exclusive: the region's snapshot peeks (volatile, its last reset fewer than ww_vol_reset submissions ago, no
+// texture check over it since its promotion).
+static int vol_peeks(uint64_t j) {
+    return reg_vol[j] && ww_ep - reg_rst[j] < (uint32_t)ww_vol_reset && !vol_tex_since(j, reg_vfrom[j]);
+}
+
+// gen_lock exclusive: what the snapshot of region j saw (pk: it peeked; found: a page of j was in the answer).
+static void vol_classify(uint64_t j, int pk, int found) {
+    if (pk) {   // nothing written since its last reset: idle again
+        if (!found) reg_vol[j] = 0, reg_drun[j] = 0, vol_n--, vol_dem_idle++;
+        return;
+    }
+    reg_rst[j] = ww_ep;
+    reg_drun[j] = !found ? 0 : reg_drun[j] < 255 ? reg_drun[j] + 1 : 255;
+    if (reg_vol[j]) {
+        if (!found) reg_vol[j] = 0, vol_n--, vol_dem_clean++;
+        else if (vol_tex_since(j, reg_vfrom[j]))
+            reg_vol[j] = 0, reg_drun[j] = 0, vol_n--, vol_dem_tex++;
+        return;
+    }
+    if (reg_drun[j] < ww_vol_run) return;
+    if (vol_tex_since(j, ww_ep - (uint32_t)ww_vol_reset)) { vol_ref_tex++; return; }   // a texture over it lately
+    reg_vol[j] = 1, reg_vfrom[j] = ww_ep, vol_n++, vol_promote++, vol_tot_promote++;
+}
+
 // gen_lock held exclusively. Queries the regions r0..r1 that were not snapped in epoch, one query per run of them;
 // returns the number of queries.
 uint64_t snap_regions(uint64_t r0, uint64_t r1, uint32_t epoch) {
     uint32_t g = 0;
     uint64_t calls = 0;
+    int vol_on = ww_vol_mode && RT_KNOB_ON(ww_vol_mode);   // the classification runs in the A blocks too
     for (uint64_t r = r0; r <= r1;) {
         if (snap_at[r] == epoch) { r++; continue; }
         if (mem_frozen(r << SNAP_SHIFT)) {   // nothing in it changed since its freeze
@@ -203,20 +266,36 @@ uint64_t snap_regions(uint64_t r0, uint64_t r1, uint32_t epoch) {
             r++;
             continue;
         }
-        uint64_t k = r;   // one query over a run of regions not seen in this epoch
-        while (k + 1 <= r1 && snap_at[k + 1] != epoch && !mem_frozen((k + 1) << SNAP_SHIFT)) k++;
+        int pk = vol_on && vol_peeks(r);
+        uint64_t k = r;   // one query over a run of regions not seen in this epoch, peeked all or reset all
+        while (k + 1 <= r1 && snap_at[k + 1] != epoch && !mem_frozen((k + 1) << SNAP_SHIFT) &&
+               (vol_on && vol_peeks(k + 1)) == pk)
+            k++;
         uint64_t a = r << SNAP_SHIFT, b = (k + 1) << SNAP_SHIFT;
         int tracked = 1;
         if (!g) g = ++gen_now;
-        for (;;) {
-            uint64_t n = ww_query(a, b - a);
+        uint32_t s = ++ww_serial ? ww_serial : ++ww_serial;
+        int peek0 = ww_peek;
+        ww_peek = peek0 || pk, ww_vol_q = pk;
+        for (uint64_t q = a;;) {
+            uint64_t n = ww_query(q, b - q);
             if (n == UINT64_MAX) { tracked = 0; break; }
-            for (uint64_t j = 0; j < n; j++) stamp_page(gen_pages[j], g, 1);
+            for (uint64_t j = 0; j < n; j++) {
+                stamp_page(gen_pages[j], g, 1);
+                if (gen_pages[j] < RT_ADDRESS_LIMIT) reg_hit[gen_pages[j] >> REG_SHIFT] = s;
+            }
             if (n < sizeof gen_pages / sizeof *gen_pages) break;
+            if (ww_peek) {   // the pages stay written: go on past them (a reset's answer drops them, so it asks again)
+                q = gen_pages[n - 1] + (1ull << GEN_PAGE_SHIFT);
+                if (pk) vol_cont++, vol_tot_cont++;
+                if (q >= b) break;
+            }
         }
+        ww_peek = peek0, ww_vol_q = 0;
         calls++;
         for (uint64_t j = r; j <= k; j++) {
             snap_at[j] = epoch, snap_untracked[j] = (uint8_t)!tracked;
+            if (tracked && ww_vol_mode) vol_classify(j, pk, reg_hit[j] == s);
             if (tracked && freeze_idle && ww_ep - reg_last[j] >= (uint32_t)freeze_idle &&
                 ww_ep - reg_tried[j] >= (uint32_t)freeze_idle) {
                 reg_tried[j] = ww_ep;
@@ -236,6 +315,11 @@ int vk_mem_changed_snap(uint64_t addr, uint64_t size, uint32_t since, uint32_t e
     if (!epoch || r1 >= SNAP_REGIONS) return vk_mem_changed(addr, size, since, now);
     int excl = 0;
     gen_lock_s();
+    // A texture over a volatile region would look changed at every peek; its next snapshot is a reset that ends it,
+    // and a region with a texture check in the last ww_vol_reset submissions is not promoted. Marked before the
+    // snapshot below, so that one is a reset.
+    if (ww_vol_mode)
+        for (uint64_t r = r0; r <= r1; r++) __atomic_store_n(&reg_tex[r], ww_ep, __ATOMIC_RELAXED);
     for (uint64_t r = r0; r <= r1; r++)
         if (snap_at[r] != epoch) { excl = 1; break; }
     if (excl) {
@@ -312,8 +396,20 @@ void ww_log(uint64_t frame) {
             o += snprintf(by + o, sizeof by - (size_t)o, "%s %s %.1f (%.1f found pages) %.1f MiB %.3f ms", o ? ";" : "",
                           ww_names[i], ww_c[i] / wf, ww_dc[i] / wf, ww_b[i] / wf / 1048576.0, qpc_ms(ww_t[i]) / wf);
     memset(ww_c, 0, sizeof ww_c), memset(ww_dc, 0, sizeof ww_dc), memset(ww_t, 0, sizeof ww_t), memset(ww_b, 0, sizeof ww_b);
+    char vol[400] = "";
+    if (ww_vol_mode)
+        snprintf(vol, sizeof vol,
+                 "mem: write-watch frame %llu: volatile regions %llu now; per frame: peeks %.1f (%.1f found %.0f pages, "
+                 "%.3f ms), %.2f went on past a full answer; promoted %.2f, ended %.2f idle %.2f clean %.2f by a texture, "
+                 "%.2f refused for a texture",
+                 (unsigned long long)frame, (unsigned long long)vol_n, vol_pk_c / wf, vol_pk_found / wf, vol_pk_pages / wf,
+                 qpc_ms(vol_pk_t) / wf, vol_cont / wf, vol_promote / wf, vol_dem_idle / wf, vol_dem_clean / wf,
+                 vol_dem_tex / wf, vol_ref_tex / wf);
+    vol_pk_c = vol_pk_t = vol_pk_found = vol_pk_pages = vol_cont = vol_promote = vol_dem_idle = vol_dem_clean = 0;
+    vol_dem_tex = vol_ref_tex = 0;
     plat_mutex_unlock(&gen_lock);
     ww_last = frame;
+    if (*vol && (rt_trace & RT_TRACE_PERF)) rt_log("%s", vol);
     if (o && (rt_trace & RT_TRACE_PERF)) rt_log("mem: write-watch frame %llu by consumer, per frame:%s", (unsigned long long)frame, by);
     uint64_t fz, ff, ft, fo;
     mem_freeze_stats(&fz, &ff, &ft, &fo);
@@ -323,6 +419,14 @@ void ww_log(uint64_t frame) {
                "or mapping change %llu, refused %llu",
                (unsigned long long)frame, wc / wf, wb / wf / 1048576.0, qpc_ms(wt) / wf, dc / wf, wp / wf, qpc_ms(dt) / wf,
                fz * 2.0, (unsigned long long)ff, (unsigned long long)ft, (unsigned long long)fo, (unsigned long long)nr);
+}
+
+// --probe-vkexec: volatile peeks, peeks that went on past a full answer, promotions since the start; regions volatile
+// now.
+void vk_mem_ww_volatile_stats(uint64_t *peeks, uint64_t *cont, uint64_t *promoted, uint64_t *now) {
+    gen_lock_x();
+    *peeks = vol_tot_pk, *cont = vol_tot_cont, *promoted = vol_tot_promote, *now = vol_n;
+    plat_mutex_unlock(&gen_lock);
 }
 
 // vk_mem_shutdown, after every pool went.

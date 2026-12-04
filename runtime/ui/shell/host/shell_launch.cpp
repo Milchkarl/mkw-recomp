@@ -135,7 +135,8 @@ void LaunchInit(bool shot) {
         L.exe_dir[0] = 0;
     }
     L.was_updated = update_just_installed(L.exe_dir, L.updated, sizeof L.updated) != 0;
-    L.other_version = !L.was_updated && !L.shot && SetupFromOtherVersion();
+    // or the warm step's caches are for another GPU driver (setup_gpu_changed): warmed again there, with its bar
+    L.other_version = !L.was_updated && !L.shot && (SetupFromOtherVersion() || setup_gpu_changed(cfg_game_dir()));
     L.tools = false;
 }
 
@@ -209,7 +210,7 @@ bool LaunchStartWork() {
     }
     bool resetup = false;
     if ((L.was_updated || L.other_version) && L.tools && state) {
-        if (L.other_version) rt_log("launcher: the game files were set up by another version: setting up again what changed");
+        if (L.other_version) rt_log("launcher: the game files were set up by another version or driver: setting up again what changed");
         // no source and no mode: prepare.py takes both from the record, so the player's RomFS choice survives an
         // update (asking for "copy" here would copy the whole RomFS over a linked one)
         setup_start(L.exe_dir, cfg_game_dir(), nullptr, -1);

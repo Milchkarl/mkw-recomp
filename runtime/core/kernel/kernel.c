@@ -395,10 +395,15 @@ static void guest_main(void *p) {
     return;
 }
 
+static PlatThread *guest_main_handle;
+PlatThread *kern_guest_main_thread(void) { return __atomic_load_n(&guest_main_handle, __ATOMIC_ACQUIRE); }
+
 void kern_run_on_guest_main(void (*fn)(Cpu *c)) {
     PlatThread *h = plat_thread_new_ex(guest_main, (void *)fn, "guest main", HOST_STACK);
     if (!h) rt_fatal("kernel: cannot start the guest main thread");
+    __atomic_store_n(&guest_main_handle, h, __ATOMIC_RELEASE);
     plat_thread_join(h);
+    __atomic_store_n(&guest_main_handle, NULL, __ATOMIC_RELEASE);
 }
 
 // The OS timer ends a wait late by up to PLAT_WAIT_LATE_NS (Windows' high-resolution waitable timer: 0.3-0.5 ms; the

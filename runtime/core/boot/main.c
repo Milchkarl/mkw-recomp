@@ -40,6 +40,7 @@
 #include "cap.h"
 #include "pack.h"
 #include "cfg.h"
+#include "fs.h"
 #include "gamelib.h"
 #include "hacks.h"
 #include "host.h"
@@ -676,7 +677,7 @@ static int usage(const char *argv0) {
     fprintf(stderr, "usage: %s [--exefs DIR] [--romfs DIR|FILE.nup|FILE.nx] [--nup FILE] [--profile DIR] [--mod NAME]... [--launcher | --play | --selftest | --probe-loader | --probe-plugin | "
                     "--probe-cfg | --probe-kernel | --probe-audio | --probe-services | --probe-fs | --probe-gfx-abi | "
                     "--probe-nvn | --probe-nvn-tex | --probe-window | --probe-vkmem | "
-                    "--probe-vkexec | --probe-astc | --probe-framegen | --probe-gpu-clocks | --probe-fps | --probe-wheel | --probe-oflow | --probe-fsr-fg | --probe-merge | --probe-spill | --probe-share | --probe-discord | --probe-dsu | --probe-texpre | --texpre | --prewarm | --boot |--seconds S [--shot PNG]]\n", argv0);
+                    "--probe-vkexec | --probe-astc | --probe-framegen | --probe-gpu-clocks | --probe-fps | --probe-wheel | --probe-oflow | --probe-fsr-fg | --probe-merge | --probe-spill | --probe-share | --probe-discord | --probe-dsu | --probe-texpre | --texpre | --prewarm | --gpu-key | --boot |--seconds S [--shot PNG]]\n", argv0);
     return 2;
 }
 
@@ -765,7 +766,8 @@ static void portable_paths(RtConfig *c) {
     // The RomFS: a romfs/ folder of loose files in the selected game folder, as exefs/ (MKW_ROMFS, mkw.ini's romfs and
     // --romfs may also name a .nup package, romfs.c).
     c->romfs = portable_path(exe, "MKW_ROMFS", "romfs", NULL, pp_romfs, sizeof pp_romfs, c->romfs);
-    if (!*c->romfs && setup_linked_romfs(exe, pp_romfs, sizeof pp_romfs)) {
+    // NULL too: the start screen's paths (run_launcher) set only the profile, and #1038's case crashed it there
+    if ((!c->romfs || !*c->romfs) && setup_linked_romfs(exe, pp_romfs, sizeof pp_romfs)) {
         rt_log("cfg: mkw.ini names no romfs; the last setup linked %s, used and written back", pp_romfs);
         c->romfs = pp_romfs;
         cfg_set("MKW_ROMFS", pp_romfs);
@@ -776,6 +778,17 @@ static void portable_paths(RtConfig *c) {
         snprintf(pp_profile, sizeof pp_profile, "%s/profile", exe);
         plat_file_mkdir_p(pp_profile);
         c->profile = pp_profile;
+    }
+    // RecompLauncher's game folder is <install>/recompdata since 0.1.19 (#830); the saves of 0.1.18 and older stayed in
+    // <install>/profile (#1096): copied over while the new profile has no account (fs_host.c)
+    const char *launcher_data = getenv("RECOMPLAUNCHER_DATA"), *profile_dir = cfg_get("MKW_PROFILE_DIR");
+    char old[PLAT_PATH_MAX * 2];
+    char *sep = launcher_data && *launcher_data && !(profile_dir && *profile_dir) && plat_exe_path(old, sizeof old)
+                    ? plat_last_sep(old)
+                    : NULL;
+    if (sep && (size_t)(sep - old) + sizeof "/profile" <= sizeof old) {
+        strcpy(sep, "/profile");
+        if (strcmp(old, c->profile)) fs_host_migrate_profile(old, c->profile);
     }
 }
 
@@ -1125,6 +1138,7 @@ int main(int argc, char **argv) {
     if (!strcmp(mode, "--probe-texpre")) return probe_texpre();
     if (!strcmp(mode, "--texpre")) return vk_texpre_encode();
     if (!strcmp(mode, "--prewarm")) return vk_pipeline_prewarm_main();
+    if (!strcmp(mode, "--gpu-key")) return vk_gpu_key_main();
     if (!strcmp(mode, "--boot")) { cfg.boot = 1; rt_boot(); return 0; }
     return usage(argv[0]);
 }

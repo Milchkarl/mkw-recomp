@@ -81,7 +81,7 @@ static void cmd_reserve(cmd_t *o, size_t need) {
     size_t cap = o->seg ? (size_t)(o->end - o->seg) : 0;
     if (!cap) cap = 64 << 10;
     while (used + need + OP_RESERVE > cap) cap *= 2;
-    uint8_t *b = realloc(o->seg, cap);
+    uint8_t *b = cmd_seg_resize(o->seg, used, cap, &cap);   // a block: a large recording's becomes its copy
     if (!b)  // a few MiB at most: only a process out of memory refuses it (#749, #773: Windows, RAM and page file used up)
         rt_fatal("nvn: command recording buffer of %zu bytes: the system is out of memory (turn on the Windows page file "
                  "or close other programs)", cap);
@@ -194,7 +194,7 @@ NVN_API(nvnCommandBufferInitialize) {
 // void nvnCommandBufferFinalize(NVNcommandBuffer *cmd): handles outlive their recorder
 NVN_API(nvnCommandBufferFinalize) {
     cmd_t *o = cmd_of(c);
-    free(o->seg);
+    cmd_seg_free(o->seg);
     o->seg = o->cur = o->end = NULL;
     o->magic = 0;
     cb_set_disabled(o, CB_NO_COMMAND | CB_NO_CONTROL, 0);
@@ -249,7 +249,7 @@ NVN_API(nvnCommandBufferBeginRecording) {
     cmd_t *o = cmd_of(c);
     if (o->recording) rt_log("nvn: BeginRecording on command buffer %p while it records", (void *)o);
     o->recording = 1;
-    o->cur = o->seg;   // the previous recording was copied at EndRecording
+    o->cur = o->seg;   // the previous recording was copied at EndRecording, or took the buffer that one had
     o->rec_start = o->cmd_used;
     put_hdr(cmd_alloc(o, 8), OP_BEGIN, 8);
     o->hw_used -= 8;   // BEGIN and END have no hardware equivalent
@@ -267,7 +267,15 @@ NVN_API(nvnCommandBufferEndRecording) {
     put_hdr(cmd_alloc(o, 8), OP_END, 8);
     o->hw_used -= 8;
     o->recording = 0;
-    uint8_t *copy = cmd_copy_flatten(o->seg, (size_t)(o->cur - o->seg));
+    size_t rec_n = (size_t)(o->cur - o->seg), next_cap = 0;
+    uint8_t *copy, *next;
+    // MKW_REC_HANDOVER: a large recording keeps its buffer as its copy, and the next one gets a buffer about its size
+    if (cmd_copy_takes(rec_n) && (next = cmd_seg_resize(NULL, 0, rec_n + rec_n / 16, &next_cap))) {
+        copy = cmd_copy_take(o->seg, rec_n);
+        o->seg = o->cur = next, o->end = next + next_cap;
+    } else {
+        copy = cmd_copy_flatten(o->seg, rec_n);
+    }
     // Finalizing the recorder does not retire its handle; only reusing the control memory it was recorded in does.
     uintptr_t lo = (uintptr_t)o->ctl + (o->ctl_used < o->ctl_size ? o->ctl_used : 0);
     uintptr_t hi = o->ctl ? lo + 1 : 0;

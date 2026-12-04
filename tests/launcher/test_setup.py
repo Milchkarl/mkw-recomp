@@ -158,10 +158,10 @@ def test_warm_failure_does_not_fail_the_setup(
     # Until 17/11/2026 the prewarm ran the game for a minute and kept the keys of what its title drew.
     def run(argv: list[str], **kwargs: object) -> SimpleNamespace:
         if failure == "timeout":
-            raise prepare.subprocess.TimeoutExpired(argv, 1)
+            raise subprocess.TimeoutExpired(argv, 1)
         return SimpleNamespace(returncode=70)
 
-    monkeypatch.setattr(prepare.subprocess, "run", run)
+    monkeypatch.setattr(subprocess, "run", run)
     prepare.warm(tmp_path / "game", tmp_path / "setup-work")  # does not raise
     assert "left to the game" in capsys.readouterr().err
 
@@ -319,13 +319,17 @@ def test_romfs_version_matches_main() -> None:
     # #315: 1.0.0's exefs/main with 1.8.0's RomFS passed the file count and crashed while warming up
     import versions
 
-    v100, v180 = versions.VERSIONS
+    v100, v180, v190 = versions.VERSIONS
     res = "System/Resource/ResourceSizeTable."
     r100 = [f"{res}Product.100.Nin_Ounce_NVN2.rsizetable.zs", f"{res}Pilot.100.Nin_Ounce_NVN2.rsizetable.zs"]
     r180 = [f"{res}Product.180.Nin_Ounce_NVN2.rsizetable.zs", "Layout/Title.sarc.zs"]
+    r190 = [f"{res}Product.190.Nin_Ounce_NVN2.rsizetable.zs", "Layout/Title.sarc.zs"]
     assert versions.romfs_mismatch(v100, r100) == "" and versions.romfs_mismatch(v180, r180) == ""
+    assert versions.romfs_mismatch(v190, r190) == ""
     assert versions.romfs_mismatch(v100, r180) == "RomFS 1.8.0, exefs/main 1.0.0"
     assert versions.romfs_mismatch(v180, r100) == "RomFS 1.0.0, exefs/main 1.8.0"
+    assert versions.romfs_mismatch(v180, r190) == "RomFS 1.9.0, exefs/main 1.8.0"
+    assert versions.romfs_mismatch(v190, r180) == "RomFS 1.8.0, exefs/main 1.9.0"
     assert versions.romfs_mismatch(v100, ["Layout/Title.sarc.zs"]) == ""  # no marker: the file count decides
 
 
@@ -413,7 +417,7 @@ def test_warm_uses_launcher_with_selected_installation(tmp_path: Path, monkeypat
         calls.append((argv, kwargs))
         return SimpleNamespace(returncode=0)
 
-    monkeypatch.setattr(prepare.subprocess, "run", start)
+    monkeypatch.setattr(subprocess, "run", start)
     prepare.warm(game, game / "setup-work", runtime)
     argv, kwargs = calls[0]
     assert argv == [str(runtime / ("mkw.exe" if os.name == "nt" else "mkw")), "--prewarm"]
@@ -434,14 +438,14 @@ def test_setup_preserves_short_alias_for_warmup(tmp_path: Path, monkeypatch: pyt
 
     def start(argv: list[str], **kwargs: object) -> SimpleNamespace:
         calls.append((argv, kwargs))
-        return SimpleNamespace(returncode=0)
+        return SimpleNamespace(returncode=0, stdout="")
 
     monkeypatch.setattr(prepare, "own_children", lambda: None)
     monkeypatch.setattr(prepare.update, "ca_file", lambda: None)
     monkeypatch.setattr(prepare, "STEPS", ("check", "warm"))
     monkeypatch.setattr(prepare, "check", lambda *args: (source / "exefs", source / "romfs",
                                                        SimpleNamespace(name="test")))
-    monkeypatch.setattr(prepare.subprocess, "run", start)
+    monkeypatch.setattr(subprocess, "run", start)
     monkeypatch.setattr(sys, "argv", ["prepare.py", "--game", str(alias), "--runtime", str(runtime),
                                       "--source", str(source)])
     # main opens its setup log on stderr. Restore pytest's capture stream after exercising the real argument path
@@ -453,9 +457,50 @@ def test_setup_preserves_short_alias_for_warmup(tmp_path: Path, monkeypatch: pyt
     finally:
         if sys.stderr is not original_stderr:
             sys.stderr.close()
-    argv, kwargs = calls[0]
-    assert argv == [str(runtime / "mkw"), "--prewarm"]
-    assert kwargs["env"]["MKW_GAME_DIR"] == str(alias)
+    assert [c[0][1] for c in calls] == ["--gpu-key", "--prewarm"]
+    for argv, kwargs in calls:  # both pick the GPU by the game folder's mkw.ini
+        assert argv[0] == str(runtime / "mkw")
+        assert kwargs["env"]["MKW_GAME_DIR"] == str(alias)
+
+
+GPU = "10de:2208:" + "ab" * 16
+
+
+@pytest.mark.parametrize("before", ["none", "version only", "other driver"])
+def test_warm_key_names_the_gpu(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, before: str) -> None:
+    # #1051: a driver update after the setup made the next start compile every pipeline before its window opened.
+    # The warm key ends in the GPU and driver (the start screen reads it there); a warm step done before the key had
+    # one is taken as done, so an update does not warm every player again.
+    game, runtime, source = tmp_path / "game", tmp_path / "launcher", tmp_path / "dump"
+    game.mkdir()
+    base = (f"{prepare.build.game_id()} test {prepare.translator_key()} pairs{prepare.PAIRS_VERSION} "
+            f"pack{prepare.PACK_VERSION}")  # fmt: skip
+    old = {"none": None, "version only": base, "other driver": f"{base} gpu 10de:2208:{'cd' * 16}"}[before]
+    if old:
+        prepare.save_state(game, {"done": {"warm": old}})
+    calls = []
+
+    def start(argv: list[str], **kwargs: object) -> SimpleNamespace:
+        calls.append(argv[1])
+        return SimpleNamespace(returncode=0, stdout=GPU + "\n" if argv[1] == "--gpu-key" else "")
+
+    monkeypatch.setattr(prepare, "own_children", lambda: None)
+    monkeypatch.setattr(prepare.update, "ca_file", lambda: None)
+    monkeypatch.setattr(prepare, "STEPS", ("check", "warm"))
+    monkeypatch.setattr(prepare, "check", lambda *args: (source / "exefs", source / "romfs",
+                                                       SimpleNamespace(name="test")))
+    monkeypatch.setattr(subprocess, "run", start)
+    monkeypatch.setattr(sys, "argv", ["prepare.py", "--game", str(game), "--runtime", str(runtime),
+                                      "--source", str(source)])
+    original_stderr = sys.stderr
+    try:
+        prepare.main()
+    finally:
+        if sys.stderr is not original_stderr:
+            sys.stderr.close()
+            sys.stderr = original_stderr
+    assert json.loads((game / "setup-state.json").read_text())["done"]["warm"] == f"{base} gpu {GPU}"
+    assert ("--prewarm" in calls) == (before != "version only")
 
 
 @pytest.mark.parametrize("driver", ["clang", "lld-link", "zig"])
@@ -720,6 +765,29 @@ def test_nup_titles_layered(tmp_path: Path) -> None:
     n = nup.Nup(out)
     assert n.version == 917504 and n.read(n.files("exefs")["main"]) == b"NSO0 1.0.0"
     assert n.read(n.files("romfs")["a.bin"]) == b"a180" and set(n.files("romfs")) == {"a.bin", "Sub/b", "gone"}
+
+
+def test_nup_extract_checks_bytes_on_version_switch(tmp_path: Path) -> None:
+    # 1.9.0's .nup over a folder of 1.8.0: a file that changed with the same size stayed 1.8.0's (#1077); with
+    # verify_existing its bytes are compared, and a file with the right ones is not written again
+    sys.path.insert(0, str(ROOT / "tools/prepare"))
+    import nup
+
+    mkw = 0x0400C3F00006E000
+    out = tmp_path / "1.9.0.nup"
+    layered_nup(out, [(mkw, 0, {"exefs/main": b"NSO0 1.9.0", "romfs/Mals/MsgMain.msarc": b"msg190",
+                                "romfs/same": b"unchanged"})])  # fmt: skip
+    dst = tmp_path / ODD / "romfs"
+    (dst / "Mals").mkdir(parents=True)
+    (dst / "Mals/MsgMain.msarc").write_bytes(b"msg180")
+    (dst / "same").write_bytes(b"unchanged")
+    os.utime(dst / "same", (1, 1))
+    n = nup.Nup(out)
+    n.extract("romfs", dst)
+    assert (dst / "Mals/MsgMain.msarc").read_bytes() == b"msg180"  # by size alone: kept (a resume)
+    n.extract("romfs", dst, verify_existing=True)
+    assert (dst / "Mals/MsgMain.msarc").read_bytes() == b"msg190"
+    assert (dst / "same").stat().st_mtime == 1
 
 
 def test_copy_removes_other_versions_files(tmp_path: Path) -> None:
@@ -990,16 +1058,24 @@ def test_ssl_context_adds_the_bundled_roots(monkeypatch, tmp_path):
     assert prepare.update.ssl_context().cert_store_stats()["x509_ca"] == len(pems)
 
 
-def test_redo_exefs_if_missing(tmp_path: Path) -> None:
+def test_redo_copies_if_missing(tmp_path: Path) -> None:
     # #419: the exefs step was skipped by its key while game/exefs had no main, and generate stopped on the layout
-    state = {"done": {"exefs": "k", "romfs": "r"}}
-    prepare.redo_exefs_if_missing(state, tmp_path)
-    assert state["done"] == {"romfs": "r"}
+    state = {"done": {"exefs": "k", "romfs": "link /x"}}
+    prepare.redo_copies_if_missing(state, tmp_path)
+    assert state["done"] == {"romfs": "link /x"}
     (tmp_path / "exefs").mkdir()
     (tmp_path / "exefs/main").write_text("x")
     state = {"done": {"exefs": "k"}}
-    prepare.redo_exefs_if_missing(state, tmp_path)
+    prepare.redo_copies_if_missing(state, tmp_path)
     assert state["done"] == {"exefs": "k"}
+    # #1077: a romfs/ copy deleted (or left empty) is copied again instead of skipped
+    state = {"done": {"romfs": "copy 1.9.0 checked"}}
+    prepare.redo_copies_if_missing(state, tmp_path)
+    assert state["done"] == {}
+    (tmp_path / "romfs/Font").mkdir(parents=True)
+    state = {"done": {"romfs": "copy 1.9.0 checked"}}
+    prepare.redo_copies_if_missing(state, tmp_path)
+    assert state["done"] == {"romfs": "copy 1.9.0 checked"}
 
 
 def test_zig_caches_inside_the_game_folder(monkeypatch, tmp_path: Path) -> None:

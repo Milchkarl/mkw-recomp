@@ -6,5 +6,6 @@
 void launcher_players_set_base(const char *base);    // the profile folder the players live in (main.c)
 const char *launcher_player_name(void);              // the name of the player the next start plays
 void launcher_player_dir(char *out, size_t cap);     // and its folder; "" when no profile folder is known
+void launcher_profile_base(char *out, size_t cap);   // the profile folder holding every player; "" when not known
 // The page's body, inside the page's window (launcher.cpp panel_begin), leaving bottom pixels for its Back row.
 void launcher_players_page(float scale, float bottom);

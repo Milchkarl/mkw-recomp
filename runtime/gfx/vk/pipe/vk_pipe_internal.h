@@ -266,4 +266,9 @@ int vk_pipeline_compute_warm(const GfxShader *cs, uint32_t first);   // caller h
 // A build back from the driver, before it takes P.lock again: a pairs prewarm thread lowered by the stall gets its
 // normal priority back, so the lock it then holds does not keep the game waiting on an idle-priority thread
 void pairs_build_returned(void);
-void pairs_release(void);   // after vk_pipeline_prewarm: the SPIR-V only the prewarms read (not the records' after a stall)
+void pairs_release(void);
+// vk_pipe_stuck.c: the compute programs stuck in this driver at an earlier prewarm's stall (pipeline-pairs.stuck)
+void stuck_load(const char *pairs_path);
+int stuck_has(const uint8_t key[32], uint32_t first);
+void stuck_add(const uint8_t key[32], uint32_t first);
+void stuck_write(void);   // after vk_pipeline_prewarm: the SPIR-V only the prewarms read (not the records' after a stall)

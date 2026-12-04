@@ -48,6 +48,15 @@ uint32_t vk_default_tex_pool_blocks(int discrete, uint64_t vram_mib) {
     return (uint32_t)(blocks > 8 ? 8 : blocks);
 }
 
+// The blocks the texture pool makes at start: those asked, at most what the heap's budget still holds of 256 MiB
+// blocks. A discrete GPU's render target reserve is taken before them, and at 1440 lines on a 3.5 GB card (budget 2516
+// MiB) the default 7 did not fit beside its 576 MiB: VMA made blocks for 289 ms, failed, and there was no pool at all,
+// the textures on VMA's default path (g-sim-1440, 03/12/2026).
+uint32_t vk_tex_pool_fit_blocks(uint32_t want, uint64_t budget_mib, uint64_t usage_mib) {
+    uint64_t room = budget_mib > usage_mib ? (budget_mib - usage_mib) / 256 : 0;
+    return want < room ? want : (uint32_t)room;
+}
+
 // The render target reserve (vk_tex_image.c, MKW_VK_RT_RESERVE), from the device-local heap the runtime may use (its
 // budget under MKW_GPU_MEM_LIMIT): a sixteenth, rounded up to the reserve's 32 MiB blocks, up to 512. The 660M's 2 730
 // MiB give 192, over the 166-168 MiB of GPU-pool targets its race holds in own memory (replay of build/cap/race at
@@ -59,4 +68,34 @@ uint64_t vk_default_rt_reserve_mib(uint64_t heap_mib) {
     if (heap_mib < 512) return 0;
     uint64_t mib = (heap_mib / 16 + 31) / 32 * 32;
     return mib > 512 ? 512 : mib;
+}
+
+// The reserve's block (vk_tex_image.c): a discrete GPU's holds the race's largest target, its shadow map (3 cascades
+// of 3072x3072 D16, 54 MiB). In 32 MiB blocks that map took memory of its own, made at the race's load with a small
+// card already full, so it went to system memory: a 3.5 GB card at 1080 lines with priorities on raced at 0.78x, the
+// shadow passes 6-12 ms instead of 0.1 (p-sim-prio-a, 03/12/2026); with every target in the reserve, 0.98x
+// (h-sim-allrt-a). An integrated GPU keeps 32 MiB: its reserve is a sixteenth of the heap, and rounded up to 64 MiB
+// the 660M's 1536 cap would take 128 MiB, which pushed textures into heap0 there (r1536, 29/11/2026).
+uint64_t vk_default_rt_block_mib(int discrete) { return discrete ? 64 : 32; }
+
+// A discrete GPU's reserve is taken at start, before the texture pool's blocks, already the size of the targets a race
+// at that resolution holds; past it, it grows as targets ask. Taken later it found a small card full: the texture
+// pool's blocks are made at start, so the race's targets went to system memory (a 3.5 GB card at 1080 lines,
+// MKW_VRAM_SIM=3584, 02/12/2026: 0.65x game speed, 53.5 ms median; 448 MiB asked at the first target found no room,
+// h-sim-allrt-a 03/12/2026). The reserve's peak in a race on an RTX 3080 Ti, 16:9, in 64 MiB blocks with the shadow
+// map in them (c-12g-*, 03/12/2026): 195 MiB in 4 blocks at 720 lines, 303 in 6 at 1080, 507 in 9 at 1440 (500 at
+// original), about 82 + 202 MiB per million lines squared; 25 % over it for the blocks' gaps (14-31 % measured) and
+// AMD's larger images (the 660M's race at 720 held 166-168 MiB where NVIDIA's held 136-140). An aspect wider than 16:9
+// adds width to each line (Hor+), a narrower window adds lines (Vert+, patches.c aspect_tall_target): either way the
+// pixels grow by the ratio. Rounded up to the discrete reserve's blocks, and at most a quarter of the heap: on a 4 GB
+// card at 2160 lines the rest grows as asked.
+uint64_t vk_default_rt_early_mib(uint32_t lines, uint32_t aspect_w, uint32_t aspect_h, uint64_t heap_mib) {
+    if (!lines) return 0;
+    double wide = aspect_w && aspect_h ? (double)aspect_w / aspect_h * 9 / 16 : 1, l = lines / 1000.0;
+    if (wide < 1) wide = 1 / wide;
+    double want = (82 + 202 * l * l * wide) * 1.25;
+    uint64_t block = vk_default_rt_block_mib(1), mib = (uint64_t)want, cap = heap_mib / 4 / block * block;
+    if ((double)mib < want) mib++;
+    mib = (mib + block - 1) / block * block;
+    return mib < cap ? mib : cap;
 }

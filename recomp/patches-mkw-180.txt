@@ -234,3 +234,10 @@ site logichz main 8e09c b9000109 94dd8b51   # str w9, [x8] (1/60) -> bl host_log
 site logichz main 8e0a8 b9000509 d503201f   # str w9, [x8, #4] (1.0) -> nop
 site logichz main 8e1dc b9000109 94dd8b01   # str w9, [x8] (1/60) -> bl host_logic_step (patch page + 0xde0)
 site logichz main 8e1e8 b9000509 d503201f   # str w9, [x8, #4] (1.0) -> nop
+
+# The pose bake budgets 48 KiB of workgroup memory. Use the same device-sized whole-pose budget
+# to allocate batch records, count batches and fill them. Older runtimes leave this set off.
+set motionbatch MKW_MOTION_BATCH_PATCH 0
+site motionbatch main 7c2a04 1e270101 94c0b8c3   # fmov s1,w8 -> bl host_motion_budget (patch page + 0xd10)
+site motionbatch main 162e7c 1e270101 94da37a5   # batch count
+site motionbatch main 162f20 1e270121 94da377c   # poses per dispatch

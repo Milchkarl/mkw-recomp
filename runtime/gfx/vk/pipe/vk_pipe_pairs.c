@@ -34,7 +34,25 @@
 
 typedef struct { char magic[8]; uint32_t version, count; } PairsHeader;
 typedef struct { uint8_t vs[32], fs[32]; uint32_t flags; } PairRec;
-typedef struct { int kind; Lib *b; Layout *l; VkPipeState s; GKey k; const GfxShader *cs; uint32_t first; } PairJob;
+// A compute program with this many control barriers or more is queued last: AMD's Windows compiler never finished the
+// copy's 30 with 12 (agl_ndsr, a block in the middle of the queue that held every thread; #1067: the 27 its stuck list
+// learned in three starts were 27 of them), and every other of its 728 compute programs has 4 or fewer
+// (OpControlBarrier in the prepared SPIR-V, 04/12/2026).
+#define CS_HEAVY_BARRIERS 8u
+
+// heavy: a compute job of CS_HEAVY_BARRIERS or more, queued last; returned: back from vk_pipeline_compute_warm. At a
+// stall every compute job not returned (in the driver or still queued) goes to pipeline-pairs.stuck.
+typedef struct {
+    int kind;
+    Lib *b;
+    Layout *l;
+    VkPipeState s;
+    GKey k;
+    const GfxShader *cs;
+    uint32_t first;
+    int heavy;
+    volatile int returned;
+} PairJob;
 
 // finished: every library built, no thread left reading SPIR-V (vk_pipeline_prewarm releases it then)
 // stalled: the wait gave up; the threads still inside the driver leave the rest of the queue (built as the game draws)
@@ -51,6 +69,18 @@ static struct {
 static const uint8_t alpha_funcs[] = {VK_COMPARE_OP_GREATER + 1, VK_COMPARE_OP_GREATER_OR_EQUAL + 1};
 
 static int id_cmp(const void *x, const void *y) { return memcmp(x, y, 32); }
+
+// The OpControlBarrier instructions of a program's SPIR-V (0 when it is not loaded).
+static uint32_t cs_barriers(const GfxShader *cs) {
+    uint64_t n = 0;
+    const uint32_t *w = gfx_shader_spirv(cs, &n);
+    uint32_t bars = 0;
+    for (uint64_t i = 5, len; w && i < n; i += len) {   // after the 5-word header
+        if (!(len = w[i] >> 16)) break;
+        bars += (w[i] & 0xffffu) == 224u;   // OpControlBarrier
+    }
+    return bars;
+}
 
 // A library stays alive as a VkPipeline until the game ends: about 1 MB each on Intel ANV, 13 684 of them (#733: 26 GB
 // and the OOM killer on a 32 GB machine). Below this much free RAM (the larger of 2 GiB and 1/8 of the total) the
@@ -77,9 +107,11 @@ static void pairs_worker(void *arg) {
     (void)arg;
     pairs_thread = 1;
     // MKW_PAIRS_HANG_TEST=1 (diagnosis): each thread stays for ever in its first job, as AMD's Windows compiler did on
-    // #1031 #1041, to check the stall path off that driver (with MKW_PAIRS_STALL_MS)
-    const char *hang = cfg_get("MKW_PAIRS_HANG_TEST");
-    if (hang && atoi(hang) > 0)
+    // #1031 #1041, to check the stall path off that driver (with MKW_PAIRS_STALL_MS); 2: in each heavy compute job
+    // (CS_HEAVY_BARRIERS) the stuck list does not hold, P.lock released as the driver's build has it (vk_pipe_stuck.c)
+    const char *hang_s = cfg_get("MKW_PAIRS_HANG_TEST");
+    int hang = hang_s ? atoi(hang_s) : 0;
+    if (hang == 1)
         for (;;) plat_sleep_ms(1000);
     gfx_shader_spirv_quiet(1);   // not a draw's use: the SPIR-V may be released after the prewarm
     plat_mutex_lock(&P.lock);
@@ -91,7 +123,12 @@ static void pairs_worker(void *arg) {
             continue;
         }
         if (j->kind == JOB_CS) {
+            if (hang == 2 && j->heavy && !stuck_has(gfx_shader_key(j->cs), j->first)) {
+                plat_mutex_unlock(&P.lock);
+                for (;;) plat_sleep_ms(1000);
+            }
             if (!vk_pipeline_compute_warm(j->cs, j->first)) plat_inc64(&PJ.cs_failed);   // releases P.lock
+            __atomic_store_n(&j->returned, 1, __ATOMIC_RELEASE);
         } else if (j->b->building && !j->b->job) {
             if (!PJ.low && (i & 31) == 0 && pairs_low_ram()) PJ.low = 1;   // the rest is built as the game draws
             if (PJ.low) {
@@ -268,8 +305,9 @@ void pairs_prewarm(void) {
         used++;
     }
     size_t nj = 0;
+    stuck_load(path);
     plat_mutex_lock(&P.lock);
-    uint32_t cs_queued = 0;
+    uint32_t cs_queued = 0, cs_stuck = 0;
     for (size_t i = 0; i < n; i++) {
         const GfxShader *vs, *fs, *vv, *fv;
         if (r[i].flags & PAIR_CS) {   // as a dispatch builds it (vk_exec_ops.c), with first_store_pre's two splits
@@ -283,8 +321,11 @@ void pairs_prewarm(void) {
                 dropped++;
                 continue;
             }
-            for (uint32_t first = 0; first < (gfx_shader_first_store(cs) ? 3u : 1u) && nj < cap; first++)
-                jobs[nj++] = (PairJob){.kind = JOB_CS, .cs = cs, .first = first}, cs_queued++;
+            int heavy = cs_barriers(cs) >= CS_HEAVY_BARRIERS;
+            for (uint32_t first = 0; first < (gfx_shader_first_store(cs, 0) ? 3u : 1u) && nj < cap; first++) {
+                if (stuck_has(gfx_shader_key(cs), first)) cs_stuck++;
+                else jobs[nj++] = (PairJob){.kind = JOB_CS, .cs = cs, .first = first, .heavy = heavy}, cs_queued++;
+            }
             used++;
             continue;
         }
@@ -328,8 +369,26 @@ void pairs_prewarm(void) {
         }
     }
     for (size_t i = 0; i < u; i++)   // a task/mesh draw dispatches its compute form whole (vk_exec_ops.c)
-        if (mesh_cs[i] && nj < cap) jobs[nj++] = (PairJob){.kind = JOB_CS, .cs = mesh_cs[i]}, cs_queued++;
+        if (mesh_cs[i] && nj < cap) {
+            if (stuck_has(gfx_shader_key(mesh_cs[i]), 0)) cs_stuck++;
+            else jobs[nj++] = (PairJob){.kind = JOB_CS, .cs = mesh_cs[i],
+                                        .heavy = cs_barriers(mesh_cs[i]) >= CS_HEAVY_BARRIERS}, cs_queued++;
+        }
     plat_mutex_unlock(&P.lock);
+    // The heavy compute jobs last, in their order: what the driver does not finish is then the queue's end, and a stall
+    // learns all of it at once (below) instead of a thread's worth a start (#1067: 12, 24, 27 of 30)
+    size_t nheavy = 0;
+    for (size_t k = 0; k < nj; k++) nheavy += jobs[k].heavy != 0;
+    PairJob *tail = nheavy ? malloc(nheavy * sizeof *tail) : NULL;
+    if (tail) {
+        size_t w = 0, h = 0;
+        for (size_t k = 0; k < nj; k++)
+            if (jobs[k].heavy) tail[h++] = jobs[k];
+            else jobs[w++] = jobs[k];
+        memcpy(jobs + w, tail, nheavy * sizeof *tail);
+        free(tail);
+    }
+    if (cs_stuck) rt_log("vk_pipeline: pairs prewarm: %u compute pipelines left to their dispatch (stuck before)", cs_stuck);
     free(ids), free(sh), free(r), free(var), free(mesh_cs);
 
     PJ.j = jobs, PJ.n = nj, PJ.next = PJ.done = PJ.cs_failed = 0;
@@ -364,6 +423,12 @@ void pairs_prewarm(void) {
     if (stalled) {
         __atomic_store_n(&PJ.stalled, 1, __ATOMIC_RELEASE);
         for (i--; i < nt; i++) plat_thread_set_priority(t[i], PLAT_PRIO_IDLE), plat_thread_detach(t[i]);
+        // Every compute job not back from the driver, the ones in it and the ones still queued (the heavy block at the
+        // queue's end), is not queued again on this driver (vk_pipe_stuck.c): a dispatch builds it if the game asks
+        for (size_t k = 0; k < nj; k++)
+            if (jobs[k].kind == JOB_CS && !__atomic_load_n(&jobs[k].returned, __ATOMIC_ACQUIRE))
+                stuck_add(gfx_shader_key(jobs[k].cs), jobs[k].first);
+        stuck_write();
         rt_log("vk_pipeline: pairs prewarm: no library finished in %u ms; %s, %lld of %zu left to the game's draws "
                "(the threads still in the driver at idle priority)", limit, PJ.no_stall ? "the setup goes on" :
                "the game starts", (long long)(nj - (size_t)PJ.done), nj);
@@ -371,9 +436,10 @@ void pairs_prewarm(void) {
         free(jobs);
     }
     rt_log("vk_pipeline: pairs prewarm: %zu records in %s (%u used, %u dropped), %zu shaders and %u integer "
-           "variants; %zu shader libraries and compute pipelines (%u compute, %lld failed) on %d threads; shaders %.0f ms, "
+           "variants; %zu shader libraries and compute pipelines (%u compute, %zu of them heavy and last, %lld failed) on %d "
+           "threads; shaders %.0f ms, "
            "libraries %.0f ms",
-           n, path, used, dropped, u, variants, nj, cs_queued, (long long)PJ.cs_failed, nt, t1 - t0,
+           n, path, used, dropped, u, variants, nj, cs_queued, nheavy, (long long)PJ.cs_failed, nt, t1 - t0,
            (double)plat_now_ns() / 1e6 - t1);
 }
 

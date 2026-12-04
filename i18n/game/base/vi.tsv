@@ -1312,3 +1312,48 @@ Ver180/Ver180/PhotoMode_Filter_05	Bộ lọc: 5
 Ver180/Ver180/PhotoMode_Filter_06	Bộ lọc: 6
 Ver180/Ver180/PhotoMode_Filter_07	Bộ lọc: 7
 Ver180/Ver180/PhotoMode_Filter_08	Bộ lọc: 8
+# New in 1.9.0 (labels 1.8.0 does not have)
+Ver190/Ver190/Name_Race_AirshipFortress_B_00	Pháo đài Tàu bay 2
+Ver190/Ver190/Name_Race_ShyGuyBazaar_B_00	Chợ Shy Guy 2
+Ver190/Ver190/Name_Race_FirstCircuit_D_00	Đường đua Mario Bros. 2
+Ver190/Ver190/Name_Race_LagoonCity_B_00	Đường đua Salty Salty 2
+Ver190/Ver190/Name_Race_DKPass_B_00	Đèo DK 2
+Ver190/Ver190/Name_Race_DesertHills_B_00	Đồi Sa mạc 2
+Ver190/Ver190/Name_Race_WarioStadium_G_00	Sân Wario 2
+Ver190/Ver190/Name_Race_KoopaTroopaBeach_B_00	Bãi biển Koopa Troopa 2
+Ver190/Ver190/Adjust_Name_Race_AirshipFortress_B_00	Pháo đài Tàu bay 2
+Ver190/Ver190/Adjust_Name_Race_ShyGuyBazaar_B_00	Chợ Shy Guy 2
+Ver190/Ver190/Adjust_Name_Race_FirstCircuit_D_00	Đường đua Mario Bros. 2
+Ver190/Ver190/Adjust_Name_Race_LagoonCity_B_00	Đường đua Salty Salty 2
+Ver190/Ver190/Adjust_Name_Race_DKPass_B_00	Đèo DK 2
+Ver190/Ver190/Adjust_Name_Race_DesertHills_B_00	Đồi Sa mạc 2
+Ver190/Ver190/Adjust_Name_Race_WarioStadium_G_00	Sân Wario 2
+Ver190/Ver190/Adjust_Name_Race_KoopaTroopaBeach_B_00	Bãi biển Koopa Troopa 2
+Ver190/Ver190/ReplayList_GP_01	Cúp Chuối
+Ver190/Ver190/ReplayList_GP_02	Cúp Hoa
+Ver190/Ver190/ReplayList_GP_03	Cúp Nấm
+Ver190/Ver190/ReplayList_GP_04	Cúp Lá
+Ver190/Ver190/ReplayList_GP_05	Cúp Mai Rùa
+Ver190/Ver190/ReplayList_GP_06	Cúp Sao
+Ver190/Ver190/ReplayList_GP_07	Cúp Tia Chớp
+Ver190/Ver190/ReplayList_GP_08	Cúp Đặc Biệt
+Ver190/Ver190/ReplayList_SV_01	Rally Vàng
+Ver190/Ver190/ReplayList_SV_02	Rally Băng
+Ver190/Ver190/ReplayList_SV_03	Rally Mặt Trăng
+Ver190/Ver190/ReplayList_SV_04	Rally Spiny
+Ver190/Ver190/ReplayList_SV_05	Rally Anh Đào
+Ver190/Ver190/ReplayList_SV_06	Rally Quả Sồi
+Ver190/Ver190/ReplayList_SV_07	Rally Mây
+Ver190/Ver190/ReplayList_SV_08	Rally Trái Tim
+Ver190/Ver190/ReplayList_SV_09	Rally Mũi Khoan
+Ver190/Ver190/ReplayList_SV_10	Rally Boomerang
+Ver190/Ver190/ReplayList_SV_11	Rally Cánh Quạt
+Ver190/Ver190/ReplayList_SV_12	Rally Củ Cải
+LayoutMsg/ReplayList_00/T_Text_00	Không có bản phát lại nào.
+Ver190/Ver190/Name_GP21	{0E 0000 0002 0002 005F}Rally Lông Vũ
+Ver190/Ver190/Name_GP22	{0E 0000 0002 0002 005F}Rally Mèo May Mắn
+Ver190/Ver190/StatePopup_00	Mình đang làm nhiệm vụ!
+Ver190/Ver190/ReplayList_Icon_00	Phát lại
+Ver190/Ver190/ReplayList_None_00	Không có bản phát lại nào.
+Ver190/Ver190/ReplayList_SV_13	Rally Lông Vũ
+Ver190/Ver190/ReplayList_SV_14	Rally Mèo May Mắn

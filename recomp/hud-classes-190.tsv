@@ -1,0 +1,7 @@
+# layout	class	note: the layouts new in 1.9.0 (the replay list), reviewed as hud-classes-180.tsv's
+Arrow_01	part	part of ReplayList_00
+CursorBoxNomal_01	part	part of ReplayList_00
+ReplayCard_00	part	part of ReplayList_00
+ReplayListBG_00	part	part of ReplayList_00
+ReplayList_00	content	the replay list: a carousel of cards, centred
+ReplayNextCard_00	part	part of ReplayList_00

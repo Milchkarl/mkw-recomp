@@ -491,6 +491,7 @@ void vk_mem_shutdown(void) {
     vk_queue_lock();
     vkDeviceWaitIdle(c->device);
     vk_queue_unlock();
+    vk_mem_prio_stop();   // its walk reads the textures
     vk_texture_shutdown();
     upload_shutdown(c);
     plat_mutex_lock(&pool_lock);

@@ -538,6 +538,9 @@ static uint64_t sh_hist[10], sh_frames;
 static int sh_prev_maps;
 static int qo_few;            // same sticky view census for MKW_QUEUE_WAITS=auto
 static int sh_many, sh_few;   // auto: 3+ views seen (sticky), and frames since with 1 to auto_runs-1 runs
+// The players' views logged when their count holds 60 frames in a row: a report's log then says it was split screen
+// (#1094 had no line that told, and the bot could not send it to #600). Frames without the shadow map leave it as is.
+static int views_now, views_for, views_logged = 1;
 static VkExecShadow SH;       // this frame's census so far
 
 static void shadow_init(void) {
@@ -575,6 +578,14 @@ static void shadow_frame(void) {
         // or 2 runs; frames without any leave it as it is.
         if (runs >= auto_runs) sh_many = 1, sh_few = 0;
         else if (runs > 0 && sh_many && ++sh_few >= 60) sh_many = 0;
+        if (runs > 0) {
+            views_for = runs == views_now ? views_for + 1 : 1, views_now = runs;
+            if (views_for == 60 && runs != views_logged && runs <= 4) {
+                views_logged = runs;
+                if (runs > 1) rt_log("race: split screen with %d player views (shadow-map runs, 60 frames in a row)", runs);
+                else rt_log("race: one player view (shadow-map runs, 60 frames in a row)");
+            }
+        }
         sh_hist[runs < 9 ? runs : 9]++;
         if (++sh_frames % 600 == 0 && (rt_trace & RT_TRACE_PERF)) {
             rt_log("vk_exec: shadow map runs per frame over 600 frames: 0:%llu 1:%llu 2:%llu 3:%llu 4:%llu 5:%llu 6:%llu "
@@ -701,6 +712,7 @@ int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh) 
     VkPipeState s = ex->pipe;
     s.vs = vs, s.fs = fs, s.mesh = msh;
     if (mesh == 2) {   // task/mesh as compute: the draw of the vertices its passes wrote (op_draw_mesh_cs)
+        s.vstream[0].stride = gfx_shader_mesh_output(msh ? msh : vs).vertex_words * 4;
         if (!(s.vs = gfx_shader_mesh_cs_vs())) return 0;
         s.mesh = NULL;
     }

@@ -70,6 +70,7 @@ extern "C" {
 #include "cfg.h"
 #include "gamelib.h"
 #include "input.h"
+#include "input_sdl.h"
 #ifdef __linux__
 #include "linux_power.h"
 #endif
@@ -2278,7 +2279,8 @@ extern "C" int launcher_run(void) {
     exe_dir(L.exe_dir, sizeof L.exe_dir);
     parse_test();
     int updated = update_just_installed(L.exe_dir, L.updated, sizeof L.updated);
-    int other = !updated && !L.shot_at && setup_from_other_version();
+    // or the warm step's caches are for another GPU driver (setup_gpu_changed): warmed again there, with its bar
+    int other = !updated && !L.shot_at && (setup_from_other_version() || setup_gpu_changed(cfg_game_dir()));
     if (console_start(updated, other)) return LAUNCHER_PLAY;
     if (!open_window()) return no_window();
     L.picked_event = SDL_RegisterEvents(1);
@@ -2316,7 +2318,7 @@ extern "C" int launcher_run(void) {
             rt_log("launcher: the mkw-recomp: links (GameBanana 1-Click) could not be registered");
     }
     if ((updated || other) && L.tools && plat_file_exists(state)) {
-        if (other) rt_log("launcher: the game files were set up by another version: setting up again what changed");
+        if (other) rt_log("launcher: the game files were set up by another version or driver: setting up again what changed");
         L.page = PAGE_FILES;   // set up again what the new version changed, from the last setup's copy
         // no source and no mode: prepare.py takes both from the record, so the player's RomFS choice survives an
         // update (asking for "copy" here would copy the whole RomFS over a linked one)
@@ -2381,6 +2383,7 @@ extern "C" int launcher_run(void) {
             if (e.type == SDL_EVENT_JOYSTICK_ADDED && !SDL_IsGamepad(e.jdevice.which)) input_wheel_map();
             if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F11 && !e.key.repeat)
                 SDL_SetWindowFullscreen(L.win, !(SDL_GetWindowFlags(L.win) & SDL_WINDOW_FULLSCREEN));
+            input_sdl_menu_event(L.win, &e);   // a binding's capture in Settings > Controls reads the keys (#1080)
             if (L.shot_at) continue;
             // The mouse comes in window units, the interface is laid out in pixels (DisplaySize below): on a scaled
             // display (Wayland 1.85x) the pointer would land at 1/1.85 of its place.
@@ -2465,6 +2468,7 @@ extern "C" int launcher_run(void) {
         if (g) SDL_CloseGamepad(g), g = nullptr;
     SDL_DestroyRenderer(L.ren);
     settings_hdr_window(nullptr);
+    input_sdl_menu_event(L.win, NULL);   // nothing held from here reaches the game
     SDL_DestroyWindow(L.win);
     // The Controls tab starts input.c, and with it the wheel's force feedback thread: SDL_Quit closes the wheel's
     // haptic device here while that thread could close it too, and SDL frees the same effect twice (#1004, a Moza R5

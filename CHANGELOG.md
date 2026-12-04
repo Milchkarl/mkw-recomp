@@ -6,6 +6,200 @@ its issue, #N), `### Tested` (what was run from the packages before publishing) 
 From 0.1.19, `### Changes` has `#### For players` (what a player sees) and `#### For developers` (small optimisations,
 measurements and diagnostics, and what is off by default with the reason); the summary only says what matters most.
 
+## 0.1.23
+
+**Small GPUs keep what a race draws in VRAM**: render targets and the game's buffers no longer spill over PCIe on 4 GB
+cards (about 50 → 33 ms a frame at 1080p on a 3.5 GB card). **1.9.0 no longer crashes at start after updating from
+1.8.0** with a `.nup`: the next setup repairs the folder. **The Windows setup no longer stops at `spec.py failed`**,
+**a 2880p (5K) resolution**, **the Performance power profile held on Linux** while the game runs, saves backed up by
+the launcher's update, and fixes for RecompLauncher saves from 0.1.18, the start screen's key bindings and an AMD
+menu crash on Windows.
+
+**Split screen: still looking for help.** If you play 2-4 player split screen, post a `logs/mkw.log` of a race with
+this version, with your CPU and GPU, in #600. If 3-player split screen crashes on Linux for you (#1068), the log of
+this version now names the code that touched the page.
+
+Thanks to @v4l3r10, @Frooglemcdoo, @andreknieriem and @louisdibiasi.
+
+### Changes
+
+#### For players
+
+From pull requests:
+
+- **#1091 by @v4l3r10: small GPUs keep their render targets in VRAM.** Each memory block gets a priority by what it
+  holds (render targets high, textures not used lately low) and a discrete GPU's render target reserve is taken at
+  start, so a full card moves cold textures to system memory instead of the targets. On a 3.5 GB card at 1080p a
+  race went from a median of 50.3 ms a frame to 33.4 ms (30 fps held). On by default where the driver has
+  `VK_EXT_memory_priority` (`MKW_VK_MEM_PRIORITY=0` turns it off).
+- **#1092 by @v4l3r10: the game's buffers get their VRAM copy on a full card too**: a copy takes free space in blocks
+  already allocated before it asks for a new one, so it is no longer refused while the texture pool has hundreds of
+  MiB free (3.5 GB card at 1080p: 13.5-17.5 → 10.5-11.3 ms of GPU a frame, the worst frame 666 → 246 ms). On by
+  default (`MKW_MIRROR_FREE=0` turns it off).
+- **#1076 by @Frooglemcdoo: 2880p (5K)** as internal resolution in Settings > Display.
+  Opt-in: the default stays the original resolution.
+
+Ours:
+
+- **1.9.0 no longer crashes at start ("reading 0x150") after updating a 1.8.0 folder with a `.nup`** (#1077, #1079,
+  #1086, #1095, #1098, #1100): 31 game files change between 1.8.0 and 1.9.0 without changing size, and the setup kept
+  the 1.8.0 ones. Now it compares their bytes on a version switch; the first setup after this update checks the game
+  files once (a few minutes) and repairs a folder that already has the wrong ones.
+- **The Windows setup no longer stops at the shaders step with `spec.py failed`** (#1041, #89): a stray byte in
+  NVIDIA's instruction text garbled the capture; the 0.1.22 known issue is gone.
+- **RecompLauncher: the save of 0.1.18 or older is back** after updating (#1096): since 0.1.19 the game folder moved to
+  `recompdata` without the profile, so the save looked blank. The first start copies the old profile over when the
+  new one has no account, and RecompLauncher's backup now covers the whole profile.
+- **Updating from the launcher zips every player's saves** into `backups/` before it replaces the program (#1106).
+- **Linux: the Performance power profile is held while the game runs** (#1081: 28 → 41 fps on that laptop), through
+  power-profiles-daemon; it is let go when the game ends or crashes, or when you pick another profile. Settings >
+  Graphics, on by default.
+- **Keys can be bound in the start screen's Settings > Controls** (#1080); before, only the in-game menu saw them.
+- **The new start screen no longer closes (code 3) after resizing the window a few times** (#1099).
+- **AMD on Windows: opening the menu no longer crashes in `amdvlk64.dll`** (#950, #1103): a failed allocation of the
+  menu's buffer skips one frame instead of using freed memory.
+- **AMD on Windows: one slow start learns every shader program the driver never finishes** (#1084, #1067), not a few
+  per start, so the second start is already fast.
+- **The shaders the start compiled are saved even when the game closes before its first frame** (#1071), instead of
+  compiling them again at the next start.
+- **HUD at the screen edges: the racers' map icons stay on the minimap after the finish**, and an item's icon (the
+  blue shell) follows it too (#1093).
+
+#### For developers
+
+- **#1090 by @andreknieriem: `mkw --replay` no longer faults on RADV** making the zero stand-ins from two threads at
+  once.
+- **#1102 by @louisdibiasi: the runtime builds without compiler warnings**, and CI now fails on one (`--werror`).
+- **#1101 by @louisdibiasi: docs for the shader prewarm** without launching the game.
+- **#1105 by @louisdibiasi: docs for racing wheel calibration.**
+- **#1104 by @louisdibiasi: the README points to the maintained roadmap.**
+- RecompLauncher's manifest lists 2880p among the resolutions, as the menu does since #1076.
+- `MKW_CHAIN_FAST` (frame chain on the fast cores of a hybrid CPU, #1081) is off by default: its in-run A/B was
+  noise; `MKW_CHAIN_FAST=1` turns it on.
+- A block of the texture pool that holds a mirror stays at the used priority (with #1091 and #1092).
+- An untrapped memory fault names the code and its caller (#1068); the log says when a race is split screen, and a
+  perf report with one is answered as #600.
+- `MKW_ROMFS_PATCHES=0` no longer skips the resolution overlay. `tools/github/sigcheck.py` measures a known error
+  against the reports already fetched; `tools/test/launcher_xvfb.sh` runs the start screen alone on a virtual
+  display.
+
+### Tested
+
+From the packages Actions built for this tag, before publishing:
+
+- The whole setup from the Linux AppImage (game 1.0.0) ran every step (generate, compile, shaders, warm-up) and ended
+  OK.
+- The whole setup from the Windows zip (6-thread Windows PC, game 1.0.0) in about 19 minutes.
+
+## 0.1.22
+
+**Mario Kart World 1.9.0 is supported**: the setup takes a 1.9.0 dump as it takes 1.0.0 and 1.8.0, with the new
+replay list. **Linux gets FSR 3.1** (built in, also in 3-4 player split screen), **DLSS downloads itself on
+Linux** when picked, and **an AppImage for CPUs without AVX2**. **AMD on Windows no longer waits 20-35 s** at each
+start for shader programs its driver never finishes, and a **GPU driver update warms the shaders again** in the
+setup instead of a long black start. **Restart game** in the in-game menus, **Keyboard + one controller** for two
+players, and graphics fixes on 1.8.0 courses (Koopa Troopa Beach, Faraway Oasis's trees, the Crown City drawbridge).
+
+**Split screen: help keeps coming in.** @bytronic-paradox sent three more changes for #600 and @andreknieriem,
+@pitah81 and @v4l3r10 measured theirs on their own machines. If you play 2-4 player split screen, post a
+`logs/mkw.log` of a race with this version, with your CPU and GPU, in #600.
+
+Thanks to @andreknieriem, @GrimacingSoftly, @bytronic-paradox, @pitah81, @v4l3r10 and @anarqz.
+
+### Changes
+
+#### For players
+
+From pull requests:
+
+- **#1073 by @andreknieriem: Mario Kart World 1.9.0.** The setup recognises a 1.9.0 dump (`.nup`, `.nx` or a
+  folder) and builds it; the game's patches, the HUD's new replay list and the race events were all found again in
+  1.9.0's code. Its new texts are in the 9 extra languages too (#1060, #1003, #875).
+- **#1044 by @andreknieriem: FSR 3.1 upscaling on Linux**, built into the runtime (no download), also in 3-4 player
+  split screen: Settings > Display, temporal upscaler FSR 3. SDR only, without frame generation; off by default as
+  before.
+- **#1059 by @GrimacingSoftly: the drawbridge between Crown City and Faraway Oasis** (1.8.0) no longer stands up in
+  the water and throws karts off on GPUs with 32 KiB of shared memory (RX 9070 XT and others).
+- **#1064 by @GrimacingSoftly: Koopa Troopa Beach's sand** no longer flashes large dark or bright triangles (1.8.0).
+- **#1065 by @GrimacingSoftly: roadside trees near Faraway Oasis** no longer vanish together as the kart comes near.
+- **#1046 by @pitah81: the game no longer hitches when a controller connects or goes to sleep**: the gamepads are
+  read by a thread of their own (on by default; `MKW_INPUT_THREAD=0` reads them as before).
+- **#1023 by @pitah81: the texture prefetch pauses while a race runs**, so it no longer slows the 4-player game
+  thread (about 36 → 31 ms a frame there).
+- **#1047 by @andreknieriem: no slow first frames at a 4-player race's start** when memory is spilled to disk: the
+  spill writes runs of pages at once, at most 32 MiB a second (`MKW_MEM_SPILL_MIB_S`).
+- **#1026 by @andreknieriem: crash fix** ("page state 0, not trapped") in 4-player races on Linux.
+- **#1049 by @v4l3r10: less write-watch time a frame on Windows** (about 2.0 → 1.5 ms in a 24-kart race): regions
+  the game writes at every frame are no longer reset and protected again each time, and the memory sync's queries
+  go from about 109 to 2 a frame. On by default on Windows.
+- **#1062 by @bytronic-paradox: a 4-player race's frame recording is handed over instead of copied** (~7 MiB a
+  frame off the frame's critical path; on by default).
+- **#1063 by @bytronic-paradox: on CPUs with more than one L3 cache** (Ryzen 3000 with 8 cores or more and alike) the
+  threads that record a frame stay in the replay thread's L3, and the game's threads on the other cores (on by
+  default there).
+- **#1035 by @bytronic-paradox: on Windows the replay thread really gets the core kept for it** (CPU sets); before,
+  the process lost that core and the replay thread never had it.
+- **#1042 by @andreknieriem: on Linux the fence write-backs use their 4 threads on 6-core CPUs** as meant (they stayed
+  off after the replay thread's core was taken).
+
+Ours:
+
+- **A GPU driver update warms the shaders again** from the start screen, with its progress bar, instead of a start
+  that compiled for up to 2 minutes with nothing on screen (#1051, #1034, #1057, #1070).
+- **AMD on Windows: shader programs the driver never finishes no longer hold every start for 20-35 s** (#1031,
+  #1041, #1066, #1067, #977): the ones stuck at a start are remembered for that driver and left to the race, the
+  prewarm threads stuck in the driver no longer slow the game to a crawl, and the setup's warm-up step gives up after
+  5 minutes without progress instead of waiting forever.
+- **An AppImage for CPUs without AVX2** on Linux (`mkw-…-x86_64-noavx2.AppImage`), like the Windows `-noavx2` zip
+  (discussion #833, #82).
+- **Picking DLSS on Linux downloads its library** into the game folder, as on Windows; no more copying
+  `libnvidia-ngx-dlss.so` by hand.
+- **Restart game** in the in-game menu (classic menu and the native overlay's Game tab): the game closes as from the
+  window and starts again, so settings that need a restart apply (discussion #1020).
+- **Keyboard + one controller** in Controls: two players with the keyboard and one controller, switched while the
+  game runs; the missing-controller notice points to it.
+- **Touchpad opens the menu** in Controls: off, the DualShock 4 / DualSense touchpad leaves the menu alone
+  (discussion #1039).
+- **The HUD at the screen edges works on 1.0.0 too** (`HUD position: edges`, ultrawide; #959).
+- **Intel integrated GPUs (Arc 140V, MSI Claw): no more patchy ground or striped videos**: their texture tile slots
+  follow their memory instead of a fixed 768 MiB (#925).
+- **4 GB discrete GPUs (GTX 1050 Ti): no more black and magenta ground** in races: the render target reserve grows
+  as needed instead of taking its whole size at start.
+- **Trees, bushes and grass that appeared and vanished at random** (#986): three more shader programs reset their
+  lists before other workgroups add to them.
+- **A start whose `mkw.ini` lost its `romfs` line** uses the game package the last setup linked, instead of "RomFS
+  not found" (#1038).
+- **On Linux, `logs/mkw.log` is written** also when the desktop sends the game's output to `~/.xsession-errors`
+  (#993).
+
+#### For developers
+
+- **#1050 by @anarqz: plugin API 7**: the game clock (60 Hz ticks and the host's time) and `hacks_lock`'s bit for
+  code mods.
+- **#1028 by @v4l3r10: probes for GPU reads and writes of imported pages frozen read-only.**
+- A crash in another DLL no longer names a lifted function; on Windows the report adds the thread's name and its host
+  stack (#1019). Each start on Windows logs Windows' newest crash record of `mkw.exe` from the last 3 days, for fast
+  fails that leave no error line (#927, #979, #1025, #1032).
+- `MKW_TRACE=audio` gives each 5.1 speaker's level (#1021); `MKW_INPUT_STALL_LOG` times the input poll's steps;
+  `MKW_PAIRS_HANG_TEST` and `MKW_PAIRS_STALL_MS` for the prewarm stall; `MKW_REPLAY_PAR_DRAW_TIMES` is a known
+  `mkw.ini` key.
+- `tools/analisis/bin/port_check.py` checks a port of the patches and `version.c`'s addresses to a new game version
+  and lists the SDK functions its `main` imports that the runtime does not replace.
+
+### Tested
+
+From the packages Actions built for this tag, before publishing:
+
+- The whole setup from the Linux AppImage (game 1.0.0) ran every step (generate, compile, shaders, warm-up) and ended
+  OK.
+- The whole setup from the Windows zip (6-thread Windows PC, game 1.0.0) in about 19 minutes.
+
+### Known issues
+
+- **Windows: the setup can stop at the shaders step with `spec.py failed`** when every try to read NVIDIA's
+  instruction description comes out garbled (more likely while the PC is busy). Run the setup again: the next try
+  usually passes. A fix is in the works.
+
 ## 0.1.21
 
 **A new controller-first interface to try**: a new start screen and in-game menu, with a mod browser, a file

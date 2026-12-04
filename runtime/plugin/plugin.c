@@ -366,6 +366,14 @@ static const void *(*const extension_slot[MAX_PLUGINS])(const char *, uint32_t) 
 uint32_t nvn2_native_image_create(int w, int h, void **pixels, int *row_bytes);
 int nvn2_native_image_touch(uint32_t handle);
 
+// Version 7: the game's clock (game.c, 60 Hz ticks counted at presents) and the host's monotonic one (not the guest's,
+// which the turbo speeds up), for a plugin that measures game time against real time. Each read is atomic on its own;
+// a present between the two moves the ticks by one frame, which the header tells the plugin to average away.
+static void api_game_clock(uint64_t *game_ticks, uint64_t *mono_ns) {
+    if (game_ticks) *game_ticks = frame_step_ticks();
+    if (mono_ns) *mono_ns = kern_now_ns();
+}
+
 static const MkwPluginApi api_template = {
     .size = sizeof(MkwPluginApi),
     .version = MKW_PLUGIN_API_VERSION,
@@ -408,6 +416,7 @@ static const MkwPluginApi api_template = {
     .settings_confirm_reset = plugin_settings_confirm_reset,
     .settings_status = plugin_settings_status,
     .hacks_lock = hacks_lock,
+    .game_clock = api_game_clock,
 };
 
 // A plugin that declines or fails to load is told to the player too: the mod they enabled does nothing this run.

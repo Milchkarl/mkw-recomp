@@ -34,7 +34,9 @@ sys.path.insert(0, str(ROOT / "recomp"))
 from versions import VERSIONS  # noqa: E402  (recomp/ on the path first)
 
 TITLE = 0x0400C3F00006E000  # Mario Kart World (nup.py pack --title)
-NUP_VERSIONS = {0: "1.0.0", 917504: "1.8.0"}  # a .nup table's title version (nup.py pack --version)
+# a .nup table's title version (nup.py pack --version), when its exefs/main is of no build recomp/versions.py knows:
+# the table does not always say (a 1.9.0 dump packed as one title, version 0, 03/12/2026)
+NUP_VERSIONS = {0: "1.0.0", 917504: "1.8.0", 983040: "1.9.0"}
 BUILDS = {v.main_build_id: v.name for v in VERSIONS}
 DEPTH = 4  # folders below a root: /run/media/deck/SD/Games/MKW.nup is 3
 MAX_FOUND = 16
@@ -67,7 +69,21 @@ def nup_version(path: Path) -> str | None:
     game = min(t[0] & ~0xFFF for t in titles)
     if game != TITLE:
         return None
-    return NUP_VERSIONS.get(max(t[4] for t in titles if t[0] & ~0xFFF == game), "?")
+    return nup_main_version(path) or NUP_VERSIONS.get(max(t[4] for t in titles if t[0] & ~0xFFF == game), "?")
+
+
+def nup_main_version(path: Path) -> str | None:
+    """The version of the package's exefs/main by its build id (its NSO header), None when it cannot be read."""
+    sys.path.insert(0, str(ROOT / "tools/prepare"))
+    from nup import Nup  # noqa: PLC0415  (a package's ExeFS only: the plain scan never imports zstd)
+
+    try:
+        nup = Nup(path)
+        main = nup.files("exefs").get("main")
+        head = nup.read(main)[:0x48] if main else b""
+    except (OSError, ValueError, KeyError, struct.error):
+        return None
+    return BUILDS.get(head[0x40:0x48].hex()) if head[:4] == b"NSO0" else None
 
 
 def is_nx(path: Path) -> bool:

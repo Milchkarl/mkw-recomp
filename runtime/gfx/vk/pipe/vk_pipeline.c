@@ -138,6 +138,14 @@ static void cache_load(VkCtx *c) {
     if (P.cache && vkGetPipelineCacheData(c->device, P.cache, &cache_written, NULL) != VK_SUCCESS) cache_written = 0;
 }
 
+uint32_t vk_compute_shared_limit(void) {
+    const VkCtx *c = vk_ctx();
+    uint32_t limit = c ? c->props.limits.maxComputeSharedMemorySize : 16384;
+    const char *sl = cfg_get("MKW_VK_SHARED_LIMIT");
+    uint32_t requested = sl ? (uint32_t)atoi(sl) : 0;
+    return requested && requested < limit ? requested : limit;
+}
+
 int ensure_init(void) {
     if (P.ready) return 1;
     if (!vk_init()) return 0;
@@ -160,8 +168,7 @@ int ensure_init(void) {
     // MKW_VK_SHARED_LIMIT=<bytes>: less workgroup memory than the device has, to check spirv_clamp_shared's cut and
     // wrap on a desktop GPU as on Adreno 7xx's 32 KiB
     uint32_t sdev = p2.properties.limits.maxComputeSharedMemorySize;
-    const char *sl = cfg_get("MKW_VK_SHARED_LIMIT");
-    P.smem_limit = sl && *sl && (uint32_t)atoi(sl) && (uint32_t)atoi(sl) < sdev ? (uint32_t)atoi(sl) : sdev;
+    P.smem_limit = vk_compute_shared_limit();
     if (P.smem_limit != sdev)
         rt_log("vk_pipeline: workgroup memory limited to %u bytes (MKW_VK_SHARED_LIMIT; the device has %u)", P.smem_limit,
                sdev);
@@ -511,12 +518,13 @@ void vertex_input(const VkPipeState *s, VtxInput *v) {
     int zero = 0;
     memset(v, 0, sizeof *v);
     if (gfx_shader_is_mesh_cs_vs(s->vs)) {   // task/mesh as compute: the vertices its mesh pass wrote, one buffer
+        uint32_t stride = s->vstream[0].stride ? s->vstream[0].stride : MESH_CS_VWORDS * 4;
         for (uint32_t l = 0; l < MESH_CS_VWORDS / 4; l++)
             v->a[v->n_attr++] = (VkVertexInputAttributeDescription2EXT){
                 .sType = VK_STRUCTURE_TYPE_VERTEX_INPUT_ATTRIBUTE_DESCRIPTION_2_EXT, .location = l, .binding = 0,
-                .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = 16 * l};
+                .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = 16 * l < stride ? 16 * l : 0};
         v->b[v->n_bind++] = (VkVertexInputBindingDescription2EXT){
-            .sType = VK_STRUCTURE_TYPE_VERTEX_INPUT_BINDING_DESCRIPTION_2_EXT, .binding = 0, .stride = MESH_CS_VWORDS * 4,
+            .sType = VK_STRUCTURE_TYPE_VERTEX_INPUT_BINDING_DESCRIPTION_2_EXT, .binding = 0, .stride = stride,
             .inputRate = VK_VERTEX_INPUT_RATE_VERTEX, .divisor = 1};
         return;
     }

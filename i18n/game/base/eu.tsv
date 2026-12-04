@@ -1543,3 +1543,48 @@ Ver180/Ver180/PhotoMode_Filter_05	Iragazkia: 5
 Ver180/Ver180/PhotoMode_Filter_06	Iragazkia: 6
 Ver180/Ver180/PhotoMode_Filter_07	Iragazkia: 7
 Ver180/Ver180/PhotoMode_Filter_08	Iragazkia: 8
+# New in 1.9.0 (labels 1.8.0 does not have)
+Ver190/Ver190/Name_Race_AirshipFortress_B_00	Aireko Gotorlekua 2
+Ver190/Ver190/Name_Race_ShyGuyBazaar_B_00	Shy Guy Bazarra 2
+Ver190/Ver190/Name_Race_FirstCircuit_D_00	Mario Bros. Zirkuitua 2
+Ver190/Ver190/Name_Race_LagoonCity_B_00	Gatz Hiria 2
+Ver190/Ver190/Name_Race_DKPass_B_00	DK Alpetarra 2
+Ver190/Ver190/Name_Race_DesertHills_B_00	Eguzki-Eguzki Basamortua 2
+Ver190/Ver190/Name_Race_WarioStadium_G_00	Wario Estadioa 2
+Ver190/Ver190/Name_Race_KoopaTroopaBeach_B_00	Koopa Hondartza 2
+Ver190/Ver190/Adjust_Name_Race_AirshipFortress_B_00	Aireko Gotorlekua 2
+Ver190/Ver190/Adjust_Name_Race_ShyGuyBazaar_B_00	Shy Guy Bazarra 2
+Ver190/Ver190/Adjust_Name_Race_FirstCircuit_D_00	Mario Bros. Zirkuitua 2
+Ver190/Ver190/Adjust_Name_Race_LagoonCity_B_00	Gatz Hiria 2
+Ver190/Ver190/Adjust_Name_Race_DKPass_B_00	DK Alpetarra 2
+Ver190/Ver190/Adjust_Name_Race_DesertHills_B_00	Eguzki-Eguzki Basamortua 2
+Ver190/Ver190/Adjust_Name_Race_WarioStadium_G_00	Wario Estadioa 2
+Ver190/Ver190/Adjust_Name_Race_KoopaTroopaBeach_B_00	Koopa Hondartza 2
+Ver190/Ver190/ReplayList_GP_01	Platano Kopa
+Ver190/Ver190/ReplayList_GP_02	Lore Kopa
+Ver190/Ver190/ReplayList_GP_03	Perretxiko Kopa
+Ver190/Ver190/ReplayList_GP_04	Hosto Kopa
+Ver190/Ver190/ReplayList_GP_05	Maskor Kopa
+Ver190/Ver190/ReplayList_GP_06	Izar Kopa
+Ver190/Ver190/ReplayList_GP_07	Tximista Kopa
+Ver190/Ver190/ReplayList_GP_08	Kopa Berezia
+Ver190/Ver190/ReplayList_SV_01	Turbo Rallya
+Ver190/Ver190/ReplayList_SV_02	Izotz Rallya
+Ver190/Ver190/ReplayList_SV_03	Ilargi Rallya
+Ver190/Ver190/ReplayList_SV_04	Arantza Rallya
+Ver190/Ver190/ReplayList_SV_05	Gerezi Rallya
+Ver190/Ver190/ReplayList_SV_06	Ezkur Rallya
+Ver190/Ver190/ReplayList_SV_07	Hodei Rallya
+Ver190/Ver190/ReplayList_SV_08	Bihotz Rallya
+Ver190/Ver190/ReplayList_SV_09	Zulogailu Rallya
+Ver190/Ver190/ReplayList_SV_10	Bumeran Rallya
+Ver190/Ver190/ReplayList_SV_11	Helikoptero Rallya
+Ver190/Ver190/ReplayList_SV_12	Arbi Rallya
+LayoutMsg/ReplayList_00/T_Text_00	Ez dago errepikapenik.
+Ver190/Ver190/Name_GP21	{0E 0000 0002 0002 0052}Luma Rallya
+Ver190/Ver190/Name_GP22	{0E 0000 0002 0002 0052}Zorte Katu Rallya
+Ver190/Ver190/StatePopup_00	Misio bat egiten ari naiz!
+Ver190/Ver190/ReplayList_Icon_00	Errepikapenak
+Ver190/Ver190/ReplayList_None_00	Ez dago errepikapenik.
+Ver190/Ver190/ReplayList_SV_13	Luma Rallya
+Ver190/Ver190/ReplayList_SV_14	Zorte Katu Rallya

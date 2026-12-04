@@ -1312,3 +1312,48 @@ Ver180/Ver180/PhotoMode_Filter_05	Filtre: 5
 Ver180/Ver180/PhotoMode_Filter_06	Filtre: 6
 Ver180/Ver180/PhotoMode_Filter_07	Filtre: 7
 Ver180/Ver180/PhotoMode_Filter_08	Filtre: 8
+# New in 1.9.0 (labels 1.8.0 does not have)
+Ver190/Ver190/Adjust_Name_Race_AirshipFortress_B_00	Zeplin Kalesi 2
+Ver190/Ver190/Adjust_Name_Race_DKPass_B_00	DK Geçidi 2
+Ver190/Ver190/Adjust_Name_Race_DesertHills_B_00	Çöl Tepeleri 2
+Ver190/Ver190/Adjust_Name_Race_FirstCircuit_D_00	Mario Bros. Pisti 2
+Ver190/Ver190/Adjust_Name_Race_KoopaTroopaBeach_B_00	Koopa Troopa Plajı 2
+Ver190/Ver190/Adjust_Name_Race_LagoonCity_B_00	Tuzlu Tuzlu Otoyol 2
+Ver190/Ver190/Adjust_Name_Race_ShyGuyBazaar_B_00	Shy Guy Çarşısı 2
+Ver190/Ver190/Adjust_Name_Race_WarioStadium_G_00	Wario Stadyumu 2
+Ver190/Ver190/Name_Race_AirshipFortress_B_00	Zeplin Kalesi 2
+Ver190/Ver190/Name_Race_DKPass_B_00	DK Geçidi 2
+Ver190/Ver190/Name_Race_DesertHills_B_00	Çöl Tepeleri 2
+Ver190/Ver190/Name_Race_FirstCircuit_D_00	Mario Bros. Pisti 2
+Ver190/Ver190/Name_Race_KoopaTroopaBeach_B_00	Koopa Troopa Plajı 2
+Ver190/Ver190/Name_Race_LagoonCity_B_00	Tuzlu Tuzlu Otoyol 2
+Ver190/Ver190/Name_Race_ShyGuyBazaar_B_00	Shy Guy Çarşısı 2
+Ver190/Ver190/Name_Race_WarioStadium_G_00	Wario Stadyumu 2
+Ver190/Ver190/ReplayList_GP_01	Muz Kupası
+Ver190/Ver190/ReplayList_GP_02	Çiçek Kupası
+Ver190/Ver190/ReplayList_GP_03	Mantar Kupası
+Ver190/Ver190/ReplayList_GP_04	Yaprak Kupası
+Ver190/Ver190/ReplayList_GP_05	Kabuk Kupası
+Ver190/Ver190/ReplayList_GP_06	Yıldız Kupası
+Ver190/Ver190/ReplayList_GP_07	Şimşek Kupası
+Ver190/Ver190/ReplayList_GP_08	Özel Kupa
+Ver190/Ver190/ReplayList_SV_01	Altın Ralli
+Ver190/Ver190/ReplayList_SV_02	Buz Rallisi
+Ver190/Ver190/ReplayList_SV_03	Ay Rallisi
+Ver190/Ver190/ReplayList_SV_04	Dikenli Ralli
+Ver190/Ver190/ReplayList_SV_05	Kiraz Rallisi
+Ver190/Ver190/ReplayList_SV_06	Palamut Rallisi
+Ver190/Ver190/ReplayList_SV_07	Bulut Rallisi
+Ver190/Ver190/ReplayList_SV_08	Kalp Rallisi
+Ver190/Ver190/ReplayList_SV_09	Matkap Rallisi
+Ver190/Ver190/ReplayList_SV_10	Bumerang Rallisi
+Ver190/Ver190/ReplayList_SV_11	Pervane Rallisi
+Ver190/Ver190/ReplayList_SV_12	Şalgam Rallisi
+LayoutMsg/ReplayList_00/T_Text_00	Kullanılabilir tekrar yok.
+Ver190/Ver190/Name_GP21	{0E 0000 0002 0002 005F}Tüy Rallisi
+Ver190/Ver190/Name_GP22	{0E 0000 0002 0002 005F}Şans Kedisi Rallisi
+Ver190/Ver190/ReplayList_Icon_00	Tekrarlar
+Ver190/Ver190/ReplayList_None_00	Kullanılabilir tekrar yok.
+Ver190/Ver190/ReplayList_SV_13	Tüy Rallisi
+Ver190/Ver190/ReplayList_SV_14	Şans Kedisi Rallisi
+Ver190/Ver190/StatePopup_00	Bir görev yapıyorum!

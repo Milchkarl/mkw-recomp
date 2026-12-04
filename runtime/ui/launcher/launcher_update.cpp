@@ -8,6 +8,7 @@
 //   Linux    the new AppImage replaces $APPIMAGE (a rename in the same folder: the running one keeps its inode), and
 //            this process becomes it (execv): its AppRun copies the new mkw over this one, which a running mkw would
 //            refuse (text file busy).
+// Before either swap (and before an Undo), every player's saves are zipped into <game>/backups/ (backup_saves).
 // The mark update-done next to the program tells the next start to remove the *.old files (update.py clean) and set
 // up again what changed. The offer itself follows hookshot's host/hos_update.c (GPL-3.0, idea only).
 #include <SDL3/SDL.h>
@@ -18,6 +19,7 @@
 #include <unistd.h>
 #endif
 
+#include "ui/launcher/launcher_players.h"
 #include "ui/launcher/launcher_proc.h"
 #include "ui/launcher/launcher_update.h"
 #include "ui/launcher/launcher_setup.h"
@@ -388,9 +390,35 @@ static void kept_appimage(const char *app, char *path, char *tag_path, size_t ca
 }
 #endif
 
+// Every player's saves zipped into <game>/backups/ (tools/prepare/saves.py, as the Tools page's Back up) before an
+// update or an Undo changes the program: a version that damages a save at its first start leaves this copy, with no
+// step for the player to remember (#1106 asked them to back up by hand). The profile is a few MB; the wait is capped
+// so a stuck backup never holds the update, and a failed one is logged, not fatal: the swap does not touch the profile.
+static void backup_saves(const char *exe_dir, const char *why) {
+    char base[1200], dest[1300], python[1200], script[1200], name[160];
+    launcher_profile_base(base, sizeof base);
+    if (!base[0] || !setup_tool(exe_dir, "prepare/saves.py", python, script, sizeof python)) return;
+    snprintf(dest, sizeof dest, "%s/backups", cfg_game_dir());
+    snprintf(name, sizeof name, "%s-%s", why, rt_port_version);
+    const char *args[] = {python, "-I", script, "backup", "--profile", base, "--dest", dest, "--name", name, nullptr};
+    SDL_Process *p = proc_spawn(args, false);
+    if (!p) {
+        rt_log("update: save backup not started: %s", SDL_GetError());
+        return;
+    }
+    int code = -1;
+    Uint64 end = SDL_GetTicks() + 30000;
+    while (!proc_wait(p, false, &code) && SDL_GetTicks() < end) SDL_Delay(50);
+    if (code != 0) rt_log("update: save backup of %s %s (exit %d): the update goes on", base,
+                          SDL_GetTicks() >= end ? "timed out" : "failed", code);
+    else rt_log("update: saves of %s backed up to %s", base, dest);
+    SDL_DestroyProcess(p);
+}
+
 int update_apply(const char *exe_dir) {
     UpdateState s = update_state();
     if (s.phase != UPDATE_PREPARED && s.phase != UPDATE_READY) return 0;
+    backup_saves(exe_dir, "before-update-from");
     char mark[1300];
     ready_mark(mark, sizeof mark);
     SDL_RemovePath(mark);   // installed: no later start sets it up beside again
@@ -443,6 +471,7 @@ int update_previous(const char *exe_dir, char *tag, unsigned cap) {
 int update_revert(const char *exe_dir, char *why, unsigned cap) {
     char tag[96];
     if (!update_previous(exe_dir, tag, sizeof tag)) return snprintf(why, cap, "no version kept"), 0;
+    backup_saves(exe_dir, "before-undo-from");
 #ifdef _WIN32
     char from[1200];
     snprintf(from, sizeof from, "%s/update-previous", exe_dir);

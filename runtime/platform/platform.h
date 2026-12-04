@@ -44,10 +44,17 @@ uint64_t plat_cpu_core_of(int cpu);
 // (Intel 12th to 14th generation, AMD Zen 5 with Zen 5c), by the highest maximum clock on Linux and the highest
 // efficiency class on Windows. Every processor when they are all alike or it cannot tell; 0 when unknown.
 uint64_t plat_cpu_fast(void);
+// The processors of a third, slowest speed under the fast and the other cores (Intel's low-power E-cores), by the
+// maximum clock; 0 with two speeds or fewer, on Windows, or when unknown.
+uint64_t plat_cpu_slow(void);
+// The processors among those the process may use that share their last-level (L3) cache with processor cpu, cpu
+// itself included: a group of up to 4 cores on Zen to Zen 2 (CCX), a chip of 6 or 8 on a 12- or 16-core Zen 3 or later
+// (CCD), every core on most others. Every processor when it cannot tell.
+uint64_t plat_cpu_l3_of(int cpu);
 int plat_process_affinity(uint64_t mask);   // every thread of the process to the processors in mask; 1 on success
 // Called by a thread doing background work (pipeline builds, prewarming, video decoding): plat_process_affinity leaves
 // it, and the threads it starts with plat_thread_new, on every processor the process had at start, so a hybrid CPU's
-// efficiency cores keep that work while the frame's threads stay on the fast ones (vk_backend.c replay_core). Linux
+// efficiency cores keep that work while the frame's threads stay on the fast ones (vk_place.c vk_replay_place). Linux
 // only; on Windows it does nothing, and those threads stay where plat_process_affinity puts the process.
 void plat_thread_background(void);
 
@@ -543,6 +550,12 @@ int plat_url_scheme(const char *scheme, const char *label, const char *exe, cons
 // in the system directories only. NULL when missing.
 void *plat_lib_open(const char *name);
 void *plat_lib_sym(void *lib, const char *name);
+
+// ---- power profile: the system's power profile ("performance", "power-saver") held while the process runs, released
+// when it ends (Linux: power-profiles-daemon's HoldProfile, linux_power.c). 1 when held; why gets the daemon and its
+// cookie, or the reason it could not. Windows: 0 (the process opts out of power throttling instead, win32.c).
+int plat_power_hold(const char *profile, const char *reason, const char *app, char *why, size_t n);
+void plat_power_release(void);
 
 // ---- machine load for the performance overlay (perfmon.c's sampling thread; each call can take milliseconds). A number
 // the system does not give is -1.

@@ -143,8 +143,21 @@ static VkImageView shadow_dummy(int di) {
     return v;
 }
 
+// Made once, by the first thread that needs them: chunks record on several threads (MKW_REPLAY_PAR), and when a
+// submission goes in chunks from the start their first draws are the stand-ins' first use. Two threads made the images
+// at once and recorded into the one upload command buffer, and RADV faulted in make_dummy (mkw --replay, which sets
+// MKW_REPLAY_PAR_WARM=0, of a four-player race capture on a Steam Machine; one run in three). The game's runs replay
+// 120 submissions serially first, which made them. Made here by the thread that first needs them, as before: made on the
+// replay thread ahead of the chunks instead, their uploads landed elsewhere and the replay's pictures changed.
+static PlatMutex z_lock = PLAT_MUTEX_INIT;
+
 void dummies_init(void) {
-    if (Z.ready) return;
+    if (__atomic_load_n(&Z.ready, __ATOMIC_ACQUIRE)) return;
+    plat_mutex_lock(&z_lock);
+    if (Z.ready) {
+        plat_mutex_unlock(&z_lock);
+        return;
+    }
     VkCtx *c = vk_ctx();
     VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = ZERO_BYTES,
                              .usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
@@ -168,7 +181,8 @@ void dummies_init(void) {
 
     for (int i = 0; i < DV_COUNT; i++)
         make_dummy(i, VK_FORMAT_R8G8B8A8_UNORM, &Z.img[i].image, &Z.img[i].alloc, &Z.img[i].view, &Z.img[i].sview);
-    Z.ready = 1;
+    __atomic_store_n(&Z.ready, 1, __ATOMIC_RELEASE);
+    plat_mutex_unlock(&z_lock);
 }
 
 // Releases the stand-ins. The device must be idle; the game path leaves them to process exit like the pipelines.

@@ -21,6 +21,7 @@ void rec_drain(void);                 // waits until the recorder made every cal
 // suspend drains the part first and returns the state resume must restore; it does not end the replay part.
 int rec_suspend(void);
 void rec_resume(int saved);
+struct PlatThread *vk_rec_thread(void);   // the thread "vk recorder" once started, else NULL (vk_place.c places it)
 void rec_stats_log(void);             // MKW_TRACE=perf: packets, bytes, drains and waits since the last call
 
 // Extension commands called through device function pointers.

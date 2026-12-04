@@ -92,6 +92,7 @@ static uint64_t rt_call(Cpu *c, uint64_t fn, int n, ...) {
 }
 static const char *cfg_value(const char *key) { (void)key; return getenv("HUD") ? getenv("HUD") : "16:9"; }
 static int race_scene_on(void) { return getenv("RACE") != 0; }
+static int race_scene_course(void) { return race_scene_on(); }
 """
     # the pane-matrix hook with everything it calls: the masks, the prompts and the screen-edge HUD
     # inline here; build.py writes it to build/obj/rt/hud_layouts.h for the runtime

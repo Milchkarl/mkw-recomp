@@ -41,7 +41,7 @@
 </p>
 <!-- i18n-bar:end -->
 
-*Mario Kart World* (Switch 2, versions 1.0.0 and 1.8.0) turned into a native program for Linux and Windows. You need
+*Mario Kart World* (Switch 2, versions 1.0.0, 1.8.0 and 1.9.0) turned into a native program for Linux and Windows. You need
 your own copy of the game, dumped from your own console: nothing of the game is in this repository or its releases.
 
 **It is a recompilation, not an emulator.** The game's AArch64 code is translated to C ahead of time and compiled for
@@ -62,13 +62,7 @@ Early, and moving fast (12/11/2026):
 
 ## Roadmap
 
-The open work, in order (details: [docs/project/roadmap.md](docs/project/roadmap.md)):
-
-- **60 fps in races**: recording the game's frame for Vulkan is on the critical path, so it needs less CPU.
-- **The picture as on the console**: the last shader bugs and the kart's shadow.
-- **Every menu checked** against the console.
-- **No GPU hangs**, less GPU memory, loading without stutter, a Linux package for non-rolling distributions.
-- **1.8.0 on par with 1.0.0**: ultrawide, shadow map size, fixed seed ([#19](https://github.com/adriadam10/mkw-recomp/issues/19)).
+See the [project roadmap](docs/project/roadmap.md) for the current priorities, completed milestones and open work.
 
 ## Playing
 
@@ -80,7 +74,7 @@ The open work, in order (details: [docs/project/roadmap.md](docs/project/roadmap
 
 ![The Game files page, where the setup takes the player's dump](docs/images/launcher-files.png)
 
-1. Dump Mario Kart World 1.0.0 or 1.8.0 from your Switch 2 (`exefs/` and `romfs/`, decrypted; 1.8.0 with the update
+1. Dump Mario Kart World 1.0.0, 1.8.0 or 1.9.0 from your Switch 2 (`exefs/` and `romfs/`, decrypted; 1.8.0 and 1.9.0 with the update
    merged into the base RomFS), or the same dump packed as one `.nup` or `.nx` file.
 2. Download the launcher from [Releases](https://github.com/adriadam10/mkw-recomp/releases): the `.AppImage` on Linux
    (`-aarch64` on ARM; glibc 2.31 or newer: Debian 11, Ubuntu 20.04, SteamOS and later) or the `.zip` on Windows,
@@ -96,7 +90,8 @@ With [RecompLauncher](https://github.com/elripalda/RecompLauncher), use **Easy S
 your Recomp Library and uses the copy there to rebuild after updates. Allow about 30 GB free in that library.
 RecompLauncher handles updates for this installation. The game, its settings and saves stay in that one folder whether
 you use Easy Setup or set it up from the start screen, on Windows and on Linux (where the launcher unpacks the AppImage
-into the library).
+into the library). Saves from 0.1.18 or older, in the `profile` folder beside `recompdata`, are copied there at the
+first start that finds none.
 
 <a href="https://recomplauncher.com/game/mkw-recomp"><img src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" alt="Get it on RecompLauncher" height="56"></a>
 
@@ -123,8 +118,10 @@ Beyond the console, all optional and off (or at the console's value) by default:
 - **Sound**: 5.1 surround.
 - **Controls**: every key and button rebindable, mouse camera, Nintendo, Xbox or PlayStation icons, motion steering,
   vibration, local multiplayer with one controller each. Switch 2 controllers work over Bluetooth and, on Linux, USB
-  (Windows USB: see below). Gyro from a Cemuhook / DSU server (DS4Windows, BetterJoy) is supported. Racing wheels
-  work as a controller (steering and first buttons); for pedals, put a `gamecontrollerdb.txt` in the game folder.
+  (Windows USB: see below). Gyro from a Cemuhook / DSU server (DS4Windows, BetterJoy) is supported. With a racing
+  wheel connected, open **Settings → Controls** in the classic interface. Under **Racing wheel**, choose
+  **Calibrate pedals, paddles and buttons**. A `gamecontrollerdb.txt` in the game folder is optional for custom SDL
+  mappings.
 - **Pause**: F5 pauses and resumes the game at any moment, as the console's HOME button does (picture and music stop
   where they are). While the game uses the network, as in a LAN race, it runs on out of focus and silent instead, as on
   the console.

@@ -358,6 +358,29 @@ static int test_formats(void) {
     return 0;
 }
 
+// The memory priority rules (vk_mem_prio.c): the switch's modes, each kind of block's priority, the render target
+// reserve's cap. Pure functions, so no GPU.
+#define CHECK(cond)                                                                                                    \
+    do {                                                                                                               \
+        if (!(cond)) { printf("probe-vkmem: FAIL %s (line %d)\n", #cond, __LINE__); return 1; }                       \
+    } while (0)
+static int test_mem_prio_rules(void) {
+    CHECK(vk_mem_prio_parse("0", 1, 1) == VK_MEM_PRIO_OFF && vk_mem_prio_parse("1", 1, 1) == VK_MEM_PRIO_ON);
+    CHECK(vk_mem_prio_parse("ab", 1, 1) == VK_MEM_PRIO_AB && vk_mem_prio_parse("ab", 1, 0) == VK_MEM_PRIO_ON);
+    CHECK(vk_mem_prio_parse("1", 0, 0) == VK_MEM_PRIO_OFF && vk_mem_prio_parse("x", 1, 1) == vk_mem_prio_parse(NULL, 1, 1));
+    CHECK(vk_mem_prio_block(TEX_PLACE_RT, 1, 1) == 0.9f && vk_mem_prio_block(TEX_PLACE_RT, 1, 0) == 0.5f);
+    CHECK(vk_mem_prio_block(TEX_PLACE_POOL, 0, 1) == 0.2f && vk_mem_prio_block(TEX_PLACE_POOL, 1, 1) == 0.5f);
+    CHECK(vk_mem_prio_block(TEX_PLACE_POOL, 0, 0) == 0.5f && vk_mem_prio_block(TEX_PLACE_DEFAULT, 0, 1) == 0.5f);
+    CHECK(vk_rt_reserve_max_blocks(1, 0, 5) == 0 && vk_rt_reserve_max_blocks(1, 1, 5) == 5 &&
+          vk_rt_reserve_max_blocks(0, 0, 5) == 0);
+    // Taken first (a discrete GPU at start): its resolution-sized part, or the size the user set; an integrated
+    // GPU's whole reserve (vk_tex_image.c rt_pool).
+    CHECK(vk_rt_reserve_min_blocks(1, 0, 5, 10) == 10 && vk_rt_reserve_min_blocks(1, 1, 5, 10) == 5 &&
+          vk_rt_reserve_min_blocks(0, 0, 5, 10) == 5 && vk_rt_reserve_min_blocks(1, 0, 5, 0) == 0);
+    return 0;
+}
+#undef CHECK
+
 // ---- GPU part ----
 #define GCHECK(cond, ...)                                                                                              \
     do {                                                                                                               \
@@ -976,7 +999,107 @@ static int test_freeze_import(uint8_t *h) {
     return 0;
 }
 
+// Memory priorities (vk_mem_prio.c): a device that offers VK_EXT_memory_priority has it on unless
+// MKW_VK_MEM_PRIORITY=0; a VMA pool asks for its priority, and with pageable memory a block's priority changes.
+static int test_priority(void) {
+    VkCtx *c = vk_ctx();
+    uint32_t n = 0;
+    vkEnumerateDeviceExtensionProperties(c->phys, NULL, &n, NULL);
+    VkExtensionProperties *ep = calloc(n ? n : 1, sizeof *ep);
+    GCHECK(ep, "out of memory");
+    vkEnumerateDeviceExtensionProperties(c->phys, NULL, &n, ep);
+    int offered = 0;
+    for (uint32_t i = 0; i < n; i++) offered |= !strcmp(ep[i].extensionName, VK_EXT_MEMORY_PRIORITY_EXTENSION_NAME);
+    free(ep);
+    const char *e = cfg_get("MKW_VK_MEM_PRIORITY");
+    int off = e && !strcmp(e, "0");
+    GCHECK(c->has_memory_priority == (offered && !off), "VK_EXT_memory_priority offered %d, MKW_VK_MEM_PRIORITY %s, on %d",
+           offered, e ? e : "(unset)", c->has_memory_priority);
+    GCHECK(off ? vk_mem_prio_mode() == VK_MEM_PRIO_OFF : vk_mem_prio_mode() != VK_MEM_PRIO_OFF || !offered,
+           "mode %d with MKW_VK_MEM_PRIORITY %s", vk_mem_prio_mode(), e ? e : "(unset)");
+    g_gpu_checks += 2;
+    if (!c->has_memory_priority) {
+        printf("probe-vkmem: memory priority off (%s)\n", offered ? "MKW_VK_MEM_PRIORITY=0" : "not offered");
+        return 0;
+    }
+    VmaAllocationCreateInfo fa = {.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT};
+    uint32_t type;
+    GCHECK(vmaFindMemoryTypeIndex(c->vma, UINT32_MAX, &fa, &type) == VK_SUCCESS, "no device-local memory type");
+    VmaPoolCreateInfo pi = {.memoryTypeIndex = type, .blockSize = 4u << 20, .maxBlockCount = 1, .priority = 0.9f};
+    VmaPool pool;
+    GCHECK(vmaCreatePool(c->vma, &pi, &pool) == VK_SUCCESS, "a pool at priority 0.9");
+    VkMemoryRequirements req = {.size = 64u << 10, .alignment = 64u << 10, .memoryTypeBits = 1u << type};
+    VmaAllocationCreateInfo ai = {.pool = pool};
+    VmaAllocation a = NULL;
+    VmaAllocationInfo info = {0};
+    VkResult r = vmaAllocateMemory(c->vma, &req, &ai, &a, &info);
+    int ok = r == VK_SUCCESS && info.deviceMemory != VK_NULL_HANDLE;
+    if (ok && c->set_memory_priority) {   // pageable memory: down and back up, as the priority thread does
+        c->set_memory_priority(c->device, info.deviceMemory, 0.2f);
+        c->set_memory_priority(c->device, info.deviceMemory, 0.9f);
+    }
+    if (a) vmaFreeMemory(c->vma, a);
+    vmaDestroyPool(c->vma, pool);
+    GCHECK(ok, "an allocation in the 0.9 pool (%d)", (int)r);
+    printf("probe-vkmem: memory priority on, pageable %s: a 0.9 pool's block%s\n", c->set_memory_priority ? "on" : "off",
+           c->set_memory_priority ? " set to 0.2 and back" : "");
+    g_gpu_checks++;
+    return 0;
+}
+
+typedef struct { uint32_t n, rt, rt_hot, no_mem; } BlockCount;
+static void count_blocks(VkMemBlock *b, uint32_t n, void *arg) {
+    BlockCount *k = arg;
+    for (uint32_t i = 0; i < n; i++) {
+        k->n++;
+        k->rt += b[i].place == TEX_PLACE_RT, k->rt_hot += b[i].place == TEX_PLACE_RT && b[i].hot;
+        k->no_mem += b[i].mem == VK_NULL_HANDLE;
+    }
+}
+
+// The priority thread (vk_mem_prio.c, pageable memory only): the block walk finds a GPU-only pool's render target in a
+// block of the reserve, hot as it was just made; the thread sets priorities, and the textures go while it walks them.
+static int test_prio_blocks(uint8_t *h) {
+    VkCtx *c = vk_ctx();
+    if (!c->set_memory_priority) { printf("probe-vkmem: priority thread skipped (no pageable memory)\n"); return 0; }
+    pool_t tp = {.magic = NVN_POOL_MAGIC, .flags = 0x22, .mem = h + 0xc00000, .size = 0x200000, .game_mem = h + 0xc00000};
+    pool_t ph = {.magic = NVN_POOL_MAGIC, .flags = 0x189, .mem = (uint8_t *)(uintptr_t)(RT_GPU_VA_BASE + 0x700000000ull),
+                 .size = 0x40000, .game_mem = h + 0xe00000, .span = 0x40000};
+    GCHECK(vk_pool_init(&tp) && vk_pool_init(&ph), "vk_pool_init of the priority test's pools");
+    tex_t t[8];
+    for (int i = 0; i < 8; i++) {
+        t[i] = make_tex(&tp, (uint64_t)i * 0x40000, 0x25, 256, 256, 1, 100 + (uint64_t)i);
+        GCHECK(vk_texture_get(&t[i]), "texture %d of the priority test", i);
+    }
+    // 256x256 RGBA8 in the physical pool's last 64 KiB: its 256 KiB run past the pool, so it cannot alias the pool's
+    // memory and takes its own, as a render target of a GPU-only pool: in the reserve (vk_tex_image.c vma_image)
+    tex_t rt = make_tex(&ph, 0x30000, 0x25, 256, 256, 1, 110);
+    GCHECK(vk_texture_get(&rt), "render target in a physical pool");
+    BlockCount k = {0};
+    vk_texture_mem_blocks(count_blocks, &k, 4096);
+    GCHECK(k.n >= 1 && k.rt >= 1 && k.rt_hot >= 1 && !k.no_mem, "blocks %u, of the reserve %u (%u hot), %u without memory",
+           k.n, k.rt, k.rt_hot, k.no_mem);
+    uint64_t rounds0, calls0, rounds, calls;
+    vk_mem_prio_stop();   // the device's own, every 5 s: this one every 10 ms
+    vk_mem_prio_counts(&rounds0, &calls0);
+    vk_mem_prio_start_ms(10);
+    plat_sleep_ms(50);
+    for (int i = 0; i < 8; i++) vk_texture_release(&t[i]);
+    vk_texture_release(&rt);
+    vk_pool_fini(&ph), vk_pool_fini(&tp);   // the images go while the thread walks them
+    plat_sleep_ms(50);
+    vk_mem_prio_stop();
+    vk_mem_prio_counts(&rounds, &calls);
+    GCHECK(rounds - rounds0 >= 2 && calls - calls0 >= 1, "the priority thread ran %llu rounds and set %llu priorities",
+           (unsigned long long)(rounds - rounds0), (unsigned long long)(calls - calls0));
+    printf("probe-vkmem: priority thread: %u blocks (%u of the reserve), %llu rounds, %llu priorities set, textures freed "
+           "while it ran\n", k.n, k.rt, (unsigned long long)(rounds - rounds0), (unsigned long long)(calls - calls0));
+    g_gpu_checks += 2;
+    return 0;
+}
+
 static int test_gpu(void) {
+    if (test_priority()) return 1;
     uint64_t heap = 0;
     GCHECK(mem_set_heap_size(64ull << 20, &heap) == 0 && heap, "SetHeapSize 64 MiB");
     uint8_t *h = (uint8_t *)(uintptr_t)heap;
@@ -993,6 +1116,7 @@ static int test_gpu(void) {
     if (test_big_upload(h)) return 1;
     if (test_phys_full(h)) return 1;
     if (test_freeze_import(h)) return 1;
+    if (test_prio_blocks(h)) return 1;
     const char *cap = cfg_get("MKW_SHADOW_SUBMIT");   // a measurement, off by default
     if (vk_mem_shadow_on() && cap && !strcmp(cap, "1") && test_capture(&pool)) return 1;
     VkMemStats st;
@@ -1008,7 +1132,7 @@ static int test_gpu(void) {
 }
 
 int probe_vkmem(void) {
-    if (test_deswizzle() || test_box() || test_astc() || test_formats()) return 1;
+    if (test_deswizzle() || test_box() || test_astc() || test_formats() || test_mem_prio_rules()) return 1;
     printf("probe-vkmem: cpu part passed (%u deswizzle cases, %u astc blocks, formats: %u mapped, %u supported by the GPU, "
            "%u unsupported by the GPU, %u unmapped, %u with a fallback)\n",
            g_cases, g_astc_blocks, n_mapped, n_supported, n_unsupported, n_unmapped, n_fallback);

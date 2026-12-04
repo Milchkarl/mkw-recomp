@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @dataclass(frozen=True)
 class Version:
     name: str  # as the game shows it: 1.0.0
-    number: int  # RtGame.version (runtime/core/boot/gamelib.h): 100, 180
+    number: int  # RtGame.version (runtime/core/boot/gamelib.h): 100, 180, 190
     main_build_id: str  # first 8 bytes of the NSO build id of exefs/main, hex
     romfs_files: int  # files of its RomFS, counted on a dump
     patches: Path  # recomp/patches-*.txt for this executable
@@ -31,6 +31,7 @@ class Version:
 VERSIONS = (
     Version("1.0.0", 100, "9e244438c3d8ef1c", 205_660, ROOT / "recomp/patches-mkw.txt"),  # 06/11/2026
     Version("1.8.0", 180, "d00e4f399e411d06", 206_202, ROOT / "recomp/patches-mkw-180.txt"),  # 11/11/2026
+    Version("1.9.0", 190, "f5d2aabbe31e639e", 206_332, ROOT / "recomp/patches-mkw-190.txt"),  # 02/12/2026
 )
 
 
@@ -58,7 +59,7 @@ def detect_id(got: str) -> Version:
 
 
 # The RomFS names its game data version in one file: System/Resource/ResourceSizeTable.Product.<number>.*.rsizetable.zs
-# (100 in 1.0.0's, 180 in 1.8.0's). An executable opens its own number's files: 1.0.0's main with 1.8.0's RomFS (#315)
+# (100 in 1.0.0's, 180 in 1.8.0's, 190 in 1.9.0's). An executable opens its own number's files: 1.0.0's main with 1.8.0's RomFS (#315)
 # passed the file count and crashed reading a Gyml parameter (main+0x78ab50) while warming up.
 ROMFS_PRODUCT = "System/Resource/ResourceSizeTable.Product."
 

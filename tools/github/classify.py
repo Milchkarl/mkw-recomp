@@ -159,6 +159,7 @@ class Signature:
     what: str
     fixed: str | None = None
     wiki: str = ""  # anchor of its section in the wiki's Troubleshooting page
+    title: str = ""  # what the report's title starts with: a slow split screen is #600 only in a performance report
 
 
 def load_signatures(path: Path = SIGNATURES) -> list[Signature]:
@@ -169,17 +170,26 @@ def parse_signatures(text: str) -> list[Signature]:
     """signatures.toml's rows; the Discord bot reads the file from GitHub, without the checkout."""
     rows = tomllib.loads(text)["signature"]
     return [
-        Signature(r["issue"], tuple(s.lower() for s in r["all"]), r["what"], r.get("fixed"), r.get("wiki", ""))
+        Signature(
+            r["issue"],
+            tuple(s.lower() for s in r["all"]),
+            r["what"],
+            r.get("fixed"),
+            r.get("wiki", ""),
+            r.get("title", "").lower(),
+        )
         for r in rows
     ]
 
 
 def known_error(number: int, text: str, ver: str | None, sigs: list[Signature]) -> Signature | None:
     """The first signature whose strings are all in the text. A fixed one needs the report's release to be older than
-    the fix: on the fix's release or later, or with no release, it may be a regression and is left to a person."""
+    the fix: on the fix's release or later, or with no release, it may be a regression and is left to a person.
+    The text begins with the report's title (moderate.py, moderate_discussions.py): a signature with `title` needs it
+    there, so a log alone never matches it."""
     low = text.lower()
     for s in sigs:
-        if s.issue == number or not all(part in low for part in s.all):
+        if s.issue == number or not all(part in low for part in s.all) or not low.lstrip().startswith(s.title):
             continue
         if s.fixed and (ver is None or not ver.startswith("v") or vkey(ver) >= vkey(s.fixed)):
             continue

@@ -489,7 +489,9 @@ uint64_t gfx_shader_spirv_release(void) {
 }
 
 int gfx_shader_stage(const GfxShader *s) { return s->stage; }
-int gfx_shader_first_store(const GfxShader *s) { return s->first_store; }
+int gfx_shader_first_store(const GfxShader *s, int indirect) {
+    return !indirect || s->first_store_indirect ? s->first_store : 0;
+}
 
 uint32_t gfx_shader_int_inputs(const GfxShader *s) { return s->int_inputs; }
 
@@ -575,6 +577,9 @@ uint32_t gfx_shader_outputs(const GfxShader *s, GfxShaderIo io[32]) {
 }
 
 int gfx_shader_mesh_kind(const GfxShader *s) { return s ? s->mesh_kind : GFX_MESH_NONE; }
+GfxMeshOutput gfx_shader_mesh_output(const GfxShader *s) {
+    return s && s->mesh_output.vertices ? s->mesh_output : (GfxMeshOutput){32, 64, MESH_CS_VWORDS, 0};
+}
 
 int gfx_shader_cs_of_mesh(const GfxShader *s) { return s && s->cs_of_mesh; }
 int gfx_shader_bindless(const GfxShader *s) { return s ? s->bindless : 0; }   // the level, 1 or 2: not a bool

@@ -498,6 +498,10 @@ msgctxt "UI_MENU_FPS_AUTO"
 msgid "Automatic"
 msgstr "자동"
 
+msgctxt "UI_MENU_FPS_LOCKED"
+msgid "Automatic while a mod locks it."
+msgstr "모드가 잠그는 동안 자동."
+
 msgctxt "UI_MENU_LOGIC_HZ"
 msgid "Logic rate"
 msgstr "로직 갱신 빈도"
@@ -558,6 +562,16 @@ msgid ""
 msgstr ""
 "컴퓨터가 허용하는 만큼 최대한 늦게 각 프레임을 시작해서, 누른 입력이 화면에 더 빨리 나타나게 합니다. 20fps나 15fps일 때, 그리고 프레임 생성과 함께 쓸 때 가장 "
 "효과가 큽니다. 화면이 끊기면 끄는 것이 좋습니다."
+
+msgctxt "UI_MENU_POWER_PROFILE"
+msgid "Performance power profile"
+msgstr "성능 전원 프로필"
+
+msgctxt "UI_MENU_POWER_PROFILE_DESC"
+msgid ""
+"While the game runs, your system's power profile is set to Performance so the processor keeps its "
+"speed, and it goes back to yours when the game closes. Uses more battery on a laptop."
+msgstr "게임이 실행되는 동안 시스템 전원 프로필을 성능으로 설정해 프로세서 속도를 유지하고, 게임을 닫으면 원래대로 돌아갑니다. 노트북에서는 배터리를 더 사용합니다."
 
 msgctxt "UI_MENU_FG_ENGINE"
 msgid "Frame generation by"
@@ -2582,8 +2596,8 @@ msgid "Back"
 msgstr "뒤로"
 
 msgctxt "UI_LAUNCH_FILES_READY"
-msgid "Game files ready (version 1.0.0 or 1.8.0)"
-msgstr "게임 파일 준비 완료(버전 1.0.0/1.8.0)"
+msgid "Game files ready (version 1.0.0, 1.8.0 or 1.9.0)"
+msgstr "게임 파일 준비 완료(버전 1.0.0/1.8.0/1.9.0)"
 
 msgctxt "UI_LAUNCH_FILES_MISSING"
 msgid "Game files not set up"
@@ -2620,12 +2634,12 @@ msgstr ""
 
 msgctxt "UI_LAUNCH_FILES_HELP"
 msgid ""
-"The game does not come with the port: it needs your own copy of Mario Kart World 1.0.0 or 1.8.0, "
-"dumped from your console (the exefs and romfs folders). The setup checks its version, builds the "
-"game code on this computer and translates the shaders."
+"The game does not come with the port: it needs your own copy of Mario Kart World 1.0.0, 1.8.0 or "
+"1.9.0, dumped from your console (the exefs and romfs folders). The setup checks its version, "
+"builds the game code on this computer and translates the shaders."
 msgstr ""
-"이 게임은 포트에 포함되어 있지 않습니다. 본인의 콘솔에서 덤프한 Mario Kart World 1.0.0/1.8.0 사본(exefs와 romfs 폴더)이 필요합니다. 설정 "
-"과정에서 버전을 확인하고, 이 컴퓨터에서 게임 코드를 빌드하고, 셰이더를 변환합니다."
+"이 게임은 포트에 포함되어 있지 않습니다. 본인의 콘솔에서 덤프한 Mario Kart World 1.0.0/1.8.0/1.9.0 사본(exefs와 romfs 폴더)이 "
+"필요합니다. 설정 과정에서 버전을 확인하고, 이 컴퓨터에서 게임 코드를 빌드하고, 셰이더를 변환합니다."
 
 msgctxt "UI_LAUNCH_NO_TOOLS"
 msgid "The setup tools are missing: the setup/ folder that comes with the program."
@@ -2694,8 +2708,9 @@ msgstr "%s 파일이 암호화되어 있습니다. 게임의 exefs를 복호화�
 #. %s: the build id of the player's exefs/main (hexadecimal).
 msgctxt "UI_SETUP_ERR_VERSION"
 msgid ""
-"the game is not Mario Kart World 1.0.0 or 1.8.0 (build id %s): only those versions are supported"
-msgstr "게임이 Mario Kart World 1.0.0/1.8.0이 아닙니다 (빌드 ID %s). 1.0.0/1.8.0만 지원됩니다"
+"the game is not Mario Kart World 1.0.0, 1.8.0 or 1.9.0 (build id %s): only those versions are "
+"supported"
+msgstr "게임이 Mario Kart World 1.0.0/1.8.0/1.9.0이 아닙니다 (빌드 ID %s). 1.0.0/1.8.0/1.9.0만 지원됩니다"
 
 #. %s: how many files the player's RomFS has.
 msgctxt "UI_SETUP_ERR_ROMFS"
